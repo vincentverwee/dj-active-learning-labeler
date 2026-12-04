@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dj-active-labeler</title>
+<style>
+  :root { --bg:#111; --panel:#1d1d1d; --line:#333; --fg:#eee; --dim:#9a9a9a; --acc:#4fc3f7; --ok:#81c784; --bad:#ef5350; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 20px/1.4 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: auto; padding: 16px; }
+  header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0 auto 0 0; color: var(--dim); font-weight: 600; }
+  button { font: inherit; font-size: 16px; background: var(--panel); color: var(--fg); border: 1px solid #444; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: var(--acc); }
+  #progress { font-size: 28px; font-weight: 700; }
+  #status { min-height: 1.4em; color: var(--dim); font-size: 16px; margin: 8px 0; }
+  #status.err { color: var(--bad); font-weight: 700; }
+  .code { font-size: 48px; font-weight: 800; color: var(--acc); }
+  .file { font-size: 20px; color: var(--dim); word-break: break-all; }
+  .done { color: var(--ok); font-size: 18px; }
+  table { border-collapse: collapse; margin: 12px 0; width: 100%; }
+  td, th { padding: 6px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--dim); font-weight: 400; font-size: 16px; width: 110px; }
+  tr.answer td { font-size: 28px; font-weight: 700; color: var(--ok); }
+  #wave { width: 100%; height: 130px; background: var(--panel); border-radius: 6px; cursor: pointer; display: block; }
+  #time { color: var(--dim); font-size: 16px; margin: 4px 0 12px; font-variant-numeric: tabular-nums; }
+  input { font: inherit; width: 100%; background: var(--panel); color: var(--fg); border: 1px solid #444; border-radius: 6px; padding: 8px 12px; }
+  input:focus { outline: 2px solid var(--acc); }
+  #search { position: fixed; inset: 10% 20% auto; background: #181818; border: 2px solid var(--acc); border-radius: 8px; padding: 12px; z-index: 9; }
+  #opts { list-style: none; margin: 8px 0 0; padding: 0; max-height: 60vh; overflow: auto; }
+  #opts li { padding: 4px 10px; border-radius: 4px; }
+  #opts li.sel { background: var(--acc); color: #000; }
+  footer { margin-top: 16px; color: var(--dim); font-size: 15px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  kbd { background: var(--panel); border: 1px solid #555; border-radius: 4px; padding: 0 6px; color: var(--fg); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>dj-active-labeler</h1>
+    <span id="progress"></span>
+    <button id="open">Open folder…</button>
+    <button id="lib" title="Pick your library root (USB) to load the genre folder list">Library…</button>
+    <button id="dl">Download CSV</button>
+  </header>
+  <div id="status">Pick your _Training folder (or the USB library root). Chrome or Edge only.</div>
+
+  <section id="track" hidden>
+    <div class="code" id="code"></div>
+    <div class="file" id="file"></div>
+    <div class="done" id="answered"></div>
+    <table>
+      <tr><th></th><th>genre</th><th>energie</th></tr>
+      <tr><th>now</th><td id="nowG"></td><td id="nowE"></td></tr>
+      <tr><th>model</th><td id="modG"></td><td id="modE"></td></tr>
+      <tr class="answer"><th>answer</th><td id="ansG"></td><td id="ansE"></td></tr>
+    </table>
+    <canvas id="wave"></canvas>
+    <div id="time"></div>
+    <input id="note" placeholder="N = note (Enter/Esc to return)">
+  </section>
+  <section id="finished" hidden><p class="code">All tracks answered 🎉</p><p>Backspace goes back to the last track.</p></section>
+
+  <div id="search" hidden>
+    <input id="q" placeholder="genre: type to filter (feest, meez, remix, 03, 07b…), ↑↓, Enter, Esc">
+    <ul id="opts"></ul>
+  </div>
+
+  <footer>
+    <span><kbd>Space</kbd> play/pause</span><span><kbd>←</kbd><kbd>→</kbd> ±10s</span><span><kbd>↑</kbd><kbd>↓</kbd> ±25%</span>
+    <span><kbd>Enter</kbd> save answer + next</span><span><kbd>M</kbd> take model + next</span>
+    <span><kbd>G</kbd>/<kbd>/</kbd> genre</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> energie</span>
+    <span><kbd>N</kbd> note</span><span><kbd>Backspace</kbd> previous</span><span><kbd>S</kbd> skip</span>
+  </footer>
+</main>
+
+<script>
+// Genre search aliases: what you type -> folder code (the number at the start of the folder name). Edit freely.
+const ALIASES = {
+  house: '02', techno: '03', hg: '04', acid: '05', trance: '06',
+  ukg: '07', garage: '07', bassline: '07b', bl: '07b', euro: '08',
+  '90s': '09', rave: '09', leftfield: '10', breaks: '10',
+  dub: '12', reggae: '12', chill: '13', downtempo: '13', triphop: '13', dnb: '14',
+};
+
+// ---- CSV (separator ;, UTF-8 with BOM) ----
+const HEAD = ['code', 'bestand', 'genre', 'energie', 'opmerking', 'tijd'];
+function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const rows = []; let row = [], f = '', q = false;
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k];
+    if (q) { if (c === '"') { if (text[k + 1] === '"') { f += '"'; k++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ';') { row.push(f); f = ''; }
+    else if (c === '\n') { row.push(f.replace(/\r$/, '')); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f.replace(/\r$/, '')); rows.push(row); }
+  const [h, ...rest] = rows;
+  if (!h) return [];
+  const keys = h.map(s => s.trim().toLowerCase());
+  return rest.filter(r => r.some(Boolean)).map(r => Object.fromEntries(keys.map((key, j) => [key, (r[j] ?? '').trim()])));
+}
+const esc = v => /[;"\r\n]/.test(v = String(v ?? '')) ? '"' + v.replace(/"/g, '""') + '"' : v;
+const toCSV = rows => '﻿' + [HEAD, ...rows.map(r => HEAD.map(h => r[h]))].map(r => r.map(esc).join(';')).join('\r\n') + '\r\n';
+// ---- end csv ----
+{ // self-check: CSV survives a round trip with ; quotes and newlines
+  const r = { code: 'G01', bestand: 'G01 a;"b".mp3', genre: '01 Feest & Populair/Feest', energie: '2', opmerking: 'x\ny', tijd: '2026-01-01 10:00:00' };
+  console.assert(JSON.stringify(parseCSV(toCSV([r]))[0]) === JSON.stringify(r), 'CSV round trip failed');
+}
+
+const AUDIO = /\.(mp3|wav|flac|aiff?|m4a|opus)$/i, OUT = 'training_antwoorden.csv';
+const ENERGY = { 1: '1 low', 2: '2 mid', 3: '3 peak' };
+const $ = id => document.getElementById(id);
+const en = v => (String(v ?? '').match(/^[123]/) || [''])[0];  // "2 Dansen" -> "2"
+const sortKey = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+let dir, tracks = [], i = 0, answers = new Map(), info = new Map(), genres = [];
+let meta = {}, cur = {}, peaks = null, token = 0, actx, url, sel = 0, shown = [];
+const audio = new Audio();
+
+function status(msg, err) { $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
+
+async function scan(d, out = [], path = '') {
+  for await (const [name, h] of d.entries()) {
+    if (h.kind === 'directory') await scan(h, out, path + name + '/');
+    else if (AUDIO.test(name)) out.push({ name, path: path + name, h, code: (name.match(/^([A-Z]{1,3}\d+)/i) || [, ''])[1] });
+  }
+  return out;
+}
+async function readText(d, name) {
+  try { return await (await (await d.getFileHandle(name)).getFile()).text(); } catch { return null; }
+}
+
+// Genre list = numbered top-level library folders; subfolders that are not energy (1/2/3) become "Genre/Sub".
+async function loadGenres(lib) {
+  const list = [];
+  for await (const [name, h] of lib.entries()) {
+    if (h.kind !== 'directory' || !/^\d+[a-z]?\s/i.test(name) || /^00\s/.test(name)) continue;
+    const subs = [];
+    for await (const [s, sh] of h.entries()) if (sh.kind === 'directory' && !/^[123](\s|$)/.test(s)) subs.push(name + '/' + s);
+    list.push(...(subs.length ? subs : [name]));
+  }
+  return list.sort(sortKey);
+}
+
+$('open').onclick = async () => {
+  if (!window.showDirectoryPicker) return status('This browser has no File System Access API. Use Chrome or Edge.', true);
+  let d;
+  try { d = await showDirectoryPicker({ id: 'dj-labeler', mode: 'readwrite' }); } catch { return; }
+  let lib = null;
+  try { dir = await (await d.getDirectoryHandle('00 Inbox')).getDirectoryHandle('_Training'); lib = d; } catch { dir = d; }
+  status('Scanning…');
+  tracks = (await scan(dir)).sort((a, b) => sortKey(a.path, b.path));
+  info = new Map();
+  for (const r of parseCSV(await readText(dir, '_training.csv') || '')) { if (r.code) info.set(r.code, r); if (r.bestand) info.set(r.bestand, r); }
+  answers = new Map(parseCSV(await readText(dir, OUT) || '').map(r => [r.bestand, r]));
+  if (lib) genres = await loadGenres(lib);
+  else if (!genres.length) genres = [...new Set([...info.values()].flatMap(r => [r.nu_genre, r.model_genre]).filter(Boolean))].sort(sortKey);
+  if (!tracks.length) return status('No audio files (mp3, wav, flac, aiff, m4a, opus) in ' + dir.name, true);
+  const first = tracks.findIndex(t => !answers.has(t.name));
+  status(`${dir.name}: ${tracks.length} tracks, ${answers.size} answers loaded, ${genres.length} genres${info.size ? ', _training.csv loaded' : ''}.`);
+  go(first < 0 ? tracks.length : first);
+};
+$('lib').onclick = async () => {
+  try { genres = await loadGenres(await showDirectoryPicker({ id: 'dj-library', mode: 'read' })); status(genres.length + ' genres loaded'); } catch {}
+};
+$('dl').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([toCSV(rows())], { type: 'text/csv' }));
+  a.download = OUT; a.click();
+};
+document.addEventListener('click', e => e.target.closest('button')?.blur());  // so Space/Enter don't re-press buttons
+
+const rows = () => [...answers.values()].sort((a, b) => sortKey(a.code || a.bestand, b.code || b.bestand));
+let writing = Promise.resolve();
+function save() {
+  const data = toCSV(rows()), n = answers.size;
+  writing = writing.then(async () => {
+    const w = await (await dir.getFileHandle(OUT, { create: true })).createWritable();
+    await w.write(data); await w.close();
+    status(`Saved ${n} answers to ${OUT}`);
+  }).catch(e => status('SAVE FAILED: ' + e.message + ' (use Download CSV)', true));
+}
+
+function go(n) {
+  i = Math.max(0, Math.min(n, tracks.length));
+  $('progress').textContent = `${tracks.filter(t => answers.has(t.name)).length} / ${tracks.length}`;
+  const t = tracks[i];
+  $('track').hidden = !t; $('finished').hidden = !!t;
+  if (!t) { audio.pause(); return; }
+  meta = info.get(t.code) || info.get(t.name) || {};
+  const a = answers.get(t.name);
+  cur = { genre: a?.genre ?? meta.nu_genre ?? '', energie: en(a?.energie ?? meta.nu_energie) };
+  $('code').textContent = t.code || '—';
+  $('file').textContent = t.path;
+  $('answered').textContent = a ? `✓ answered ${a.tijd}` : '';
+  $('nowG').textContent = meta.nu_genre || '—'; $('nowE').textContent = meta.nu_energie || '—';
+  $('modG').textContent = meta.model_genre || '—'; $('modE').textContent = meta.model_energie || '—';
+  $('note').value = a?.opmerking ?? '';
+  render(); load(t);
+}
+function render() {
+  $('ansG').textContent = cur.genre || '(press G)';
+  $('ansE').textContent = ENERGY[cur.energie] || '—';
+}
+
+function commit(g, e) {
+  const t = tracks[i];
+  if (!t) return;
+  if (!g) { status('No genre yet: pick one.'); return openSearch(); }
+  answers.set(t.name, { code: t.code, bestand: t.name, genre: g, energie: en(e), opmerking: $('note').value.trim(), tijd: new Date().toLocaleString('sv-SE') });
+  save(); go(i + 1);
+}
+
+// ---- audio + waveform ----
+async function load(t) {
+  const my = ++token; peaks = null; draw();
+  const file = await t.h.getFile();
+  if (my !== token) return;
+  if (url) URL.revokeObjectURL(url);
+  audio.src = url = URL.createObjectURL(file);
+  audio.onloadedmetadata = () => { audio.currentTime = audio.duration * 0.3; audio.play().catch(() => {}); };
+  audio.onerror = () => status('Browser cannot play this file (AIFF is not supported in Chrome): ' + t.name, true);
+  try {
+    actx ??= new AudioContext();
+    const buf = await actx.decodeAudioData(await file.arrayBuffer());
+    if (my === token) { peaks = computePeaks(buf); draw(); }
+  } catch { /* no waveform for formats Chrome cannot decode; playback may still work */ }
+}
+function computePeaks(buf, n = 1000) {
+  const d = buf.getChannelData(0), step = Math.max(1, Math.floor(d.length / n)), p = new Float32Array(n);
+  let max = 1e-6;
+  for (let b = 0; b < n; b++) {
+    let m = 0;
+    for (let k = b * step, end = Math.min(k + step, d.length); k < end; k += 8) m = Math.max(m, Math.abs(d[k]));
+    p[b] = m; max = Math.max(max, m);
+  }
+  return p.map(v => v / max);
+}
+const fmt = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
+function draw() {
+  const c = $('wave'), w = c.width = c.clientWidth * devicePixelRatio, h = c.height = c.clientHeight * devicePixelRatio, g = c.getContext('2d');
+  const pos = audio.duration ? audio.currentTime / audio.duration : 0;
+  if (peaks) for (let x = 0; x < w; x++) {
+    const v = Math.max(1, peaks[Math.floor(x / w * peaks.length)] * h * 0.95);
+    g.fillStyle = x / w < pos ? '#4fc3f7' : '#555';
+    g.fillRect(x, (h - v) / 2, 1, v);
+  }
+  g.fillStyle = '#fff'; g.fillRect(pos * w - 1, 0, 2, h);
+  $('time').textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration)}`;
+}
+audio.ontimeupdate = draw;
+addEventListener('resize', draw);
+$('wave').onclick = e => { if (audio.duration) audio.currentTime = e.offsetX / e.target.clientWidth * audio.duration; };
+const seek = s => { if (audio.duration) audio.currentTime = Math.max(0, Math.min(audio.duration - 0.5, s)); };
+
+// ---- genre search ----
+function matches(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return genres;
+  const score = g => {
+    const l = g.toLowerCase(), code = l.split(' ')[0], last = l.split('/').pop().replace(/^\d+[a-z]?\s+/, '');
+    if (code === q || code === ALIASES[q] || last.startsWith(q)) return 0;   // "03", "07b", "dnb", "feest", "meez", "remix"
+    if (l.split(/[\s/]+/).some(w => w.startsWith(q))) return 1;
+    return l.includes(q) ? 2 : 9;
+  };
+  return genres.map(g => [score(g), g]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
+function openSearch() { $('search').hidden = false; $('q').value = ''; filter(); $('q').focus(); }
+function closeSearch() { $('search').hidden = true; $('q').blur(); }
+function filter() {
+  shown = matches($('q').value); sel = 0;
+  $('opts').innerHTML = '';
+  shown.forEach((g, j) => { const li = document.createElement('li'); li.textContent = g; li.onmousedown = () => pick(g); $('opts').append(li); });
+  mark();
+}
+function mark() { [...$('opts').children].forEach((li, j) => { li.className = j === sel ? 'sel' : ''; if (j === sel) li.scrollIntoView({ block: 'nearest' }); }); }
+function pick(g) { if (g) { cur.genre = g; render(); } closeSearch(); }
+$('q').oninput = filter;
+$('q').onkeydown = e => {
+  if (e.key === 'ArrowDown') sel = Math.min(sel + 1, shown.length - 1);
+  else if (e.key === 'ArrowUp') sel = Math.max(sel - 1, 0);
+  else if (e.key === 'Enter') return pick(shown[sel] ?? $('q').value.trim());  // free text only when nothing matches
+  else if (e.key === 'Escape') return closeSearch();
+  else return;
+  e.preventDefault(); mark();
+};
+$('q').onblur = () => setTimeout(closeSearch, 100);
+$('note').onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); $('note').blur(); } };
+
+// ---- keyboard ----
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.altKey || e.metaKey || !tracks.length) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const act = {
+    ' ': () => audio.paused ? audio.play() : audio.pause(),
+    ArrowLeft: () => seek(audio.currentTime - 10), ArrowRight: () => seek(audio.currentTime + 10),
+    ArrowUp: () => seek(audio.currentTime + audio.duration / 4), ArrowDown: () => seek(audio.currentTime - audio.duration / 4),
+    Enter: () => commit(cur.genre, cur.energie),
+    m: () => meta.model_genre ? commit(meta.model_genre, meta.model_energie) : status('No model suggestion for this track.'),
+    g: openSearch, '/': openSearch,
+    1: () => { cur.energie = '1'; render(); }, 2: () => { cur.energie = '2'; render(); }, 3: () => { cur.energie = '3'; render(); },
+    n: () => $('note').focus(),
+    Backspace: () => go(i - 1), s: () => go(i + 1),
+  }[k];
+  if (act) { e.preventDefault(); act(); }
+});
+</script>
+</body>
+</html>
