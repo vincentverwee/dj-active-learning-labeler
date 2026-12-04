@@ -134,12 +134,34 @@ ear. So I let the model learn from my own labels (each one left out and predicte
 Now built in: my labels count 5x, and from 20 own labels in a genre, energy for that genre
 learns only from me. With only 69 test tracks, these numbers are indicative.
 
+## Testing my own hypothesis
+
+I hear trance as more energetic than its average suggests: long breakdowns, then a big drop.
+So I fingerprinted the 3 most intense 15 s sections of each track and added structure
+features (breakdown share, drop/break contrast, number and length of breaks). Tested on 231 of
+my own energy labels from genre rounds, leave-one-out per genre:
+
+| Fingerprint | Matches my energy choice |
+|---|---|
+| Normal fingerprint | 53.2% |
+| Drops only | 51.5% |
+| Normal + drops | 52.8% |
+| Normal + structure | 54.1% |
+
+All within noise, so not adopted. The surprise: the structure measure said eurodance has
+*more* breaks than trance (24% vs 11% of the track), the opposite of what you hear. It used
+loudness, but a trance breakdown isn't quieter; only the kick drops out. Next attempt: detect
+breaks via the kick. Details: [docs/experiments.md](docs/experiments.md).
+
 ## Workflow now: genre rounds
 
 The sorter copies about 40 tracks of one genre into `_Luisteren`, spread over its energy
 levels. I label them in the app in one sitting, which keeps my choices consistent. Then my
 Claude Desktop session processes the answers ("verwerk de antwoorden"): tracks move to the
 folders I picked, copies are deleted, and every decision is stored as my own label.
+
+Rounds so far: Techno, House, Trance, Feest, Meezingers and Remixes, 40 tracks each: about 240
+own labels in total.
 
 ## Limitations
 

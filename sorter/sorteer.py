@@ -387,7 +387,7 @@ def _model():
             idx = eigen
         if len({rows[i][2] for i in idx}) >= 2:
             w = np.where(h[idx], MENS_GEWICHT, 1.0)
-            tm[g] = mk(32).fit(X[idx], np.array([rows[i][2] for i in idx]), logisticregression__sample_weight=w)
+            tm[g] = mk(min(32, len(idx) - 1)).fit(X[idx], np.array([rows[i][2] for i in idx]), logisticregression__sample_weight=w)
     return G, gm, tm
 
 

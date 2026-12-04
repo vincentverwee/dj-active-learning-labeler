@@ -18,5 +18,28 @@ Short notes on what I tried, in order. Details and tables are in [results](resul
 - **Genre rounds.** `ronde <genre>` puts ~40 copies of one genre, spread over its energy
   levels, in `_Luisteren`, so I label one genre consistently in one sitting. Every decision
   becomes my own label.
+- **Drop fingerprint and track structure (negative result).** Idea: energy is judged on an
+  average, but trance has long breakdowns while eurodance stays constant. I also found that
+  the normal fingerprint samples 15 s at 25/50/75% of the track, and 50% often lands in a
+  trance breakdown. Built two things: (1) the same models on the 3 most intense 15 s sections
+  (loudness per second, at least 30 s apart); (2) structure features: breakdown share,
+  drop/break contrast, number of breaks of 8 s or longer, longest break, position of the
+  first drop. Tested on 231 of my own energy labels from genre rounds, leave-one-out per
+  genre:
+
+  | Fingerprint | Matches my energy choice |
+  |---|---|
+  | Normal fingerprint | 53.2% |
+  | Drops only | 51.5% |
+  | Normal + drops | 52.8% |
+  | Normal + structure | 54.1% |
+
+  Trance vs eurodance (49 labels): 82% → 84% with structure. All differences are within
+  noise, so nothing was adopted.
+
+  Surprise: the structure measure said eurodance has *more* breaks (24% vs 11% of the track)
+  and more contrast (4.5 vs 1.2 dB) than trance, the opposite of what you hear. Likely cause:
+  the measure used loudness, but a trance breakdown isn't quieter (pads and supersaws stay
+  loud); only the kick drops out. Next attempt: detect breaks via kick / low-frequency energy.
 - **V = verwijderen.** Junk and wrong downloads are set aside in `_Verwijderen (mag weg)`,
   never deleted, and can be undone.

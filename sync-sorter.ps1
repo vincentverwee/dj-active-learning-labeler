@@ -4,8 +4,9 @@ param([string]$Src = (Join-Path $env:USERPROFILE 'Music\USB\_Niet-muziek\_sortee
 $ErrorActionPreference = 'Stop'
 $repo = $PSScriptRoot
 $copy = @(
-  @('sorteer.py', 'sorter'), @('energie_features.py', 'sorter'), @('training_verwerk.py', 'sorter'), @('sorteer-oud.py', 'sorter'),
-  @('portfolio\maak_figuren.py', 'sorter\portfolio'), @('portfolio\batch_effect.py', 'sorter\portfolio'), @('portfolio\energie_test.py', 'sorter\portfolio')
+  @('sorteer.py', 'sorter'), @('energie_features.py', 'sorter'), @('training_verwerk.py', 'sorter'), @('sorteer-oud.py', 'sorter'), @('drops.py', 'sorter'),
+  @('portfolio\maak_figuren.py', 'sorter\portfolio'), @('portfolio\batch_effect.py', 'sorter\portfolio'), @('portfolio\energie_test.py', 'sorter\portfolio'),
+  @('portfolio\drops_test.py', 'sorter\portfolio')
 )
 $copy += Get-ChildItem (Join-Path $Src 'portfolio\*.png') | ForEach-Object { , @("portfolio\$($_.Name)", 'docs\img') }
 $changed = 0
