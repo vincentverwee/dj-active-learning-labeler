@@ -17,10 +17,12 @@
   .tab.on { border-color: var(--acc); color: var(--acc); }
   #pending { color: var(--warn); margin-left: auto; }
   #reopen { border-color: var(--acc); }
-  #markbar { position: sticky; top: 49px; z-index: 4; display: flex; gap: 10px; align-items: center; padding: 6px 14px; background: #2a2112; border-bottom: 1px solid var(--warn); }
+  #markbar { flex-basis: 100%; display: flex; gap: 10px; align-items: center; margin: 4px -14px -8px; padding: 6px 14px; background: #2a2112; border-top: 1px solid var(--warn); }
+  button:disabled { opacity: .5; cursor: default; border-color: #3a3a3a; }
   #apply { border-color: var(--warn); color: var(--warn); font-weight: 700; }
   #status { min-height: 1.4em; color: var(--dim); font-size: 14px; padding: 4px 14px; }
   #status.err { color: var(--bad); font-weight: 700; }
+  #summary button { float: right; padding: 0 8px; }
   #summary { margin: 4px 14px; padding: 8px 12px; background: #182418; border-left: 3px solid var(--ok); white-space: pre-wrap; font-size: 14px; }
   .view { padding: 4px 14px; }
   .empty { padding: 40px 10px; color: var(--dim); font-size: 18px; }
@@ -120,10 +122,10 @@
   <button id="pick" title="Pick your library root (e.g. Music\USB)">Library root…</button>
   <button id="undo" title="Move the last batch of the app back">Undo last batch</button>
   <button id="refresh" title="Reload the JSON files (R)">Refresh</button>
+  <div id="markbar" hidden><span id="mbText"></span><button id="apply"></button><button id="clearMarks">Clear marks</button></div>
 </header>
-<div id="markbar" hidden><span id="mbText"></span><button id="apply"></button><button id="clearMarks">Clear marks</button></div>
 <div id="status">Pick your library root. Chrome or Edge only.</div>
-<div id="summary" hidden></div>
+<div id="summary" hidden><button id="sumX" title="Close">×</button><span id="sumText"></span></div>
 
 <section class="view" id="v-explorer" hidden>
   <div class="empty" id="exEmpty" hidden></div>
@@ -209,7 +211,7 @@
 <footer id="keys">
   <span><kbd>Space</kbd> play/pause</span><span><kbd>←</kbd><kbd>→</kbd> ±10s</span><span><kbd>↑</kbd><kbd>↓</kbd> ±25%</span><span><kbd>K</kbd> skim</span>
   <span><kbd>Enter</kbd> keep current / accept suggestion (Inbox)</span><span><kbd>M</kbd> take suggestion</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> energy</span><span><kbd>G</kbd>/<kbd>/</kbd> genre search</span>
-  <span><kbd>X</kbd> decide later (unmark)</span><span><kbd>V</kbd>/<kbd>Del</kbd> DEL</span><span><kbd>S</kbd> skip</span><span><kbd>Esc</kbd> close</span><span><kbd>R</kbd>/<kbd>F5</kbd> refresh</span><span><kbd>?</kbd> hide keys</span>
+  <span><kbd>X</kbd> decide later (unmark)</span><span><kbd>V</kbd>/<kbd>Del</kbd> DEL</span><span><kbd>S</kbd> skip</span><span><kbd>Backspace</kbd> back (Trainer)</span><span><kbd>Esc</kbd> close</span><span><kbd>R</kbd>/<kbd>F5</kbd> refresh</span><span><kbd>?</kbd> hide keys</span>
 </footer>
 
 <script>
@@ -345,7 +347,7 @@ function replay(data, log, inInbox) {
 }
 async function load() {
   if (!root || loading) return;
-  loading = true;
+  loading = true; $('refresh').disabled = true; $('refresh').textContent = 'Refreshing…';
   try {
     const [lt, it, logt] = await Promise.all([readText(LIBJ), readText(INBJ), readText(LOGF)]);
     const parse = (txt, file) => { if (txt == null) return [null, `No ${file} in "${root.name}" yet.`]; try { return [JSON.parse(txt), '']; } catch (e) { return [null, `${file} can't be read (${e.message}). Maybe it is still being written: Refresh in a moment.`]; } };
@@ -358,10 +360,10 @@ async function load() {
     byId = new Map((lib?.tracks || []).map(t => [t.id, t]));
     byPad = new Map([...(lib?.tracks || []), ...(inbox?.tracks || [])].map(t => [t.pad, t]));
     exInitFilters();
-    status(`${root.name}: ${lib ? lib.tracks.length + ' library tracks (data ' + (lib.gemaakt || '?').replace('T', ' ').slice(0, 16) + ')' : 'no library data'}, ${inbox ? inbox.tracks.length + ' in the inbox' : 'no inbox data'}.`);
+    status(`${root.name}: ${lib ? lib.tracks.length + ' library tracks (data ' + (lib.gemaakt || '?').replace('T', ' ').slice(0, 16) + ')' : 'no library data'}, ${inbox ? inbox.tracks.length + ' in the inbox' : 'no inbox data'} · refreshed ${stamp().slice(11)}.`);
     renderView(); renderMarkbar();
   } catch (e) { status('Loading failed: ' + e.message, true); }
-  finally { loading = false; }
+  finally { loading = false; $('refresh').disabled = busy; $('refresh').textContent = 'Refresh'; }
 }
 async function useRoot(h) { root = h; $('rootName').textContent = h.name; $('reopen').hidden = true; await load(); }
 $('pick').onclick = async () => {
@@ -369,7 +371,7 @@ $('pick').onclick = async () => {
   try { const h = await showDirectoryPicker({ id: 'dj-library', mode: 'readwrite' }); remember('root', h); useRoot(h); } catch {}
 };
 $('refresh').onclick = load;
-addEventListener('focus', load);
+addEventListener('focus', () => L || load());  // shortcut: no auto-reload while labeling (would close the panel); press R
 
 // ---- marks: decisions waiting for "Verplaats" (localStorage) ----
 let marks = JSON.parse(localStorage[LS + 'marks'] || '{}');
@@ -385,11 +387,12 @@ const check = t => marks[t.pad] ? el('span', { className: 'chk', textContent: '�
 $('clearMarks').onclick = () => { marks = {}; saveMarks(); renderView(); };
 
 let busy = false;
+function setBusy(b) { busy = b; for (const id of ['apply', 'undo', 'refresh']) $(id).disabled = b; }
 $('apply').onclick = applyMarks;
 async function applyMarks() {
   if (!root || busy) return;
   if (root.requestPermission && await root.requestPermission({ mode: 'readwrite' }) !== 'granted') return status('No write permission on the library root.', true);
-  busy = true;
+  setBusy(true); $('summary').hidden = true;
   const run = 'app-' + stamp().replace(/[-:]/g, '').replace(' ', '-'), labels = [], sum = { moved: 0, confirmed: 0, skipped: [] };
   try {
     for (const [pad, m] of Object.entries(marks)) {
@@ -415,7 +418,7 @@ async function applyMarks() {
     await appendCSV(MENSF, MENS_HEAD, labels.filter(r => !have.has(r.pad)))
       .catch(e => sum.skipped.push(`menselijke_labels.csv not written: ${e.message}`));
   } catch (e) { sum.skipped.push('batch stopped: ' + e.message); }
-  finally { busy = false; }
+  finally { setBusy(false); }
   showSummary(`Batch ${run}: ${sum.moved} moved · ${sum.confirmed} confirmed · ${sum.skipped.length} skipped/errors.` +
     (sum.skipped.length ? '\n' + sum.skipped.join('\n') : '') + (sum.moved ? '\nRekordbox: run Relocate for moved tracks.' : ''));
   await load();
@@ -426,13 +429,16 @@ $('undo').onclick = async () => {  // two clicks instead of a confirm() dialog
   const log = parseCSV(await readText(LOGF) || ''), undone = new Set(log.filter(r => r.run.startsWith('undo-app-')).map(r => r.run.slice(5)));
   const run = [...new Set(log.map(r => r.run))].filter(r => r.startsWith('app-') && !undone.has(r)).at(-1);
   if (!run) return status('No app batch to undo.');
-  if (undoArmed !== run) { undoArmed = run; $('undo').textContent = `Click again: undo ${run}`; return; }
+  if (undoArmed !== run) {
+    undoArmed = run; $('undo').textContent = `Click again: undo ${run}`;
+    return setTimeout(() => { if (undoArmed === run) { undoArmed = null; $('undo').textContent = 'Undo last batch'; } }, 5000);
+  }
   undoArmed = null; $('undo').textContent = 'Undo last batch';
   await undoRun(run, log);
 };
 async function undoRun(run, log) {
   if (busy) return;
-  busy = true;
+  setBusy(true); $('summary').hidden = true;
   let n = 0; const errs = [];
   try {
     for (const r of log.filter(r => r.run === run).reverse()) {
@@ -443,12 +449,13 @@ async function undoRun(run, log) {
         n++;
       } catch (e) { errs.push(`${r['nieuw pad']}: ${e.message}`); }
     }
-  } finally { busy = false; }
+  } finally { setBusy(false); }
   showSummary(`Undo ${run}: ${n} moved back` + (errs.length ? `, ${errs.length} failed:\n` + errs.join('\n') : '.') + (n ? '\nRekordbox: run Relocate for moved tracks.' : ''));
   await load();
   return { n, errs };
 }
-function showSummary(txt) { $('summary').textContent = txt; $('summary').hidden = false; }
+function showSummary(txt) { $('sumText').textContent = txt; $('summary').hidden = false; }
+$('sumX').onclick = () => $('summary').hidden = true;
 
 // ---- labeling panel (shared by the 3 views) ----
 // ctx: { t, bron, cur: {genre, niveau} (folder now; Inbox: the suggestion), sug: {genre, niveau}, big: genre code with big energy buttons, dupe, onDone(mark|null), skip() }
@@ -772,6 +779,12 @@ function trShow() {
   if (loadedPad !== t.pad) play(t);
   trMap.draw();
 }
+// Backspace: previous track of the round (also from the summary); its mark stays, so you can relabel it
+function trPrev() {
+  if (view !== 'trainer' || !tr.round || !tr.k) return;
+  tr.k--; if (tr.res.at(-1)?.t === tr.round[tr.k].t) tr.res.pop();
+  renderTrainer();
+}
 function trSummary() {
   const n = f => tr.res.filter(f).length, box = $('trSum'); box.hidden = false; box.innerHTML = '';
   box.append(el('div', { className: 'name', textContent: `Round ${G[tr.code].pad} done` }),
@@ -959,7 +972,7 @@ addEventListener('keydown', e => {
     ' ': () => audio.src && (audio.paused ? audio.play() : audio.pause()),
     ArrowLeft: () => seek(audio.currentTime - 10), ArrowRight: () => seek(audio.currentTime + 10),
     ArrowUp: () => seek(audio.currentTime + audio.duration / 4), ArrowDown: () => seek(audio.currentTime - audio.duration / 4),
-    k: skim,
+    k: skim, Backspace: trPrev,
     ...(L && {
       Enter: () => decide(L.cur?.genre, L.cur?.niveau), m: () => decide(L.sug?.genre, L.sug?.niveau, true),
       1: () => decide(eGenre(), '1'), 2: () => decide(eGenre(), '2'), 3: () => decide(eGenre(), '3'),
