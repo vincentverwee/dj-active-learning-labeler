@@ -1,0 +1,510 @@
+{
+ "gemaakt": "2026-12-04T18:30:00",
+ "genres": {
+  "01-Feest": {
+   "pad": "01 Feest & Populair/Feest",
+   "niveaus": [
+    "1 Opwarmen",
+    "2 Dansen",
+    "3 Piek"
+   ]
+  },
+  "03": {
+   "pad": "03 Techno",
+   "niveaus": [
+    "1 Warm-up",
+    "2 Driving",
+    "3 Piek & Hard"
+   ]
+  },
+  "06": {
+   "pad": "06 Trance",
+   "niveaus": [
+    "1 Warm-up",
+    "2 Driving",
+    "3 Piek"
+   ]
+  },
+  "12": {
+   "pad": "12 Reggae & Dub",
+   "niveaus": []
+  },
+  "14": {
+   "pad": "14 Drum & Bass",
+   "niveaus": [
+    "1 Liquid",
+    "2 Rollers",
+    "3 Piek"
+   ]
+  }
+ },
+ "tracks": [
+  {
+   "id": 1,
+   "pad": "03 Techno/1 Warm-up/Example Artist 1 - Made-up Track 1.mp3",
+   "naam": "Example Artist 1 - Made-up Track 1",
+   "genre": "03",
+   "niveau": "1",
+   "x": 68.5,
+   "y": 64.7,
+   "bpm": 129,
+   "duur": 3.8,
+   "eigen": true,
+   "model_genre": [
+    [
+     "03",
+     0.64
+    ],
+    [
+     "06",
+     0.25
+    ],
+    [
+     "06",
+     0.07
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.35,
+   "buren": [
+    2,
+    3,
+    4,
+    10,
+    6
+   ]
+  },
+  {
+   "id": 2,
+   "pad": "03 Techno/2 Driving/Example Artist 2 - Made-up Track 2.mp3",
+   "naam": "Example Artist 2 - Made-up Track 2",
+   "genre": "03",
+   "niveau": "2",
+   "x": 69.2,
+   "y": 60.6,
+   "bpm": 133,
+   "duur": 4.9,
+   "eigen": false,
+   "model_genre": [
+    [
+     "03",
+     0.86
+    ],
+    [
+     "12",
+     0.1
+    ],
+    [
+     "06",
+     0.03
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.63,
+   "buren": [
+    1,
+    3,
+    4,
+    6,
+    10
+   ]
+  },
+  {
+   "id": 3,
+   "pad": "03 Techno/3 Piek & Hard/Example Artist 3 - Made-up Track 3.mp3",
+   "naam": "Example Artist 3 - Made-up Track 3",
+   "genre": "03",
+   "niveau": "3",
+   "x": 72.1,
+   "y": 57.4,
+   "bpm": 134,
+   "duur": 6.7,
+   "eigen": false,
+   "model_genre": [
+    [
+     "03",
+     0.62
+    ],
+    [
+     "01-Feest",
+     0.27
+    ],
+    [
+     "06",
+     0.08
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.65,
+   "buren": [
+    2,
+    1,
+    4,
+    6,
+    10
+   ]
+  },
+  {
+   "id": 4,
+   "pad": "03 Techno/1 Warm-up/Example Artist 4 - Made-up Track 4.mp3",
+   "naam": "Example Artist 4 - Made-up Track 4",
+   "genre": "03",
+   "niveau": "1",
+   "x": 61.6,
+   "y": 70.9,
+   "bpm": 135,
+   "duur": 6.9,
+   "eigen": false,
+   "model_genre": [
+    [
+     "03",
+     0.57
+    ],
+    [
+     "06",
+     0.3
+    ],
+    [
+     "06",
+     0.09
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.33,
+   "buren": [
+    1,
+    2,
+    3,
+    10,
+    6
+   ]
+  },
+  {
+   "id": 5,
+   "pad": "06 Trance/1 Warm-up/Example Artist 5 - Made-up Track 5.mp3",
+   "naam": "Example Artist 5 - Made-up Track 5",
+   "genre": "06",
+   "niveau": "1",
+   "x": 70.1,
+   "y": 29.8,
+   "bpm": 138,
+   "duur": 4.6,
+   "eigen": false,
+   "model_genre": [
+    [
+     "06",
+     0.8
+    ],
+    [
+     "12",
+     0.14
+    ],
+    [
+     "03",
+     0.04
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.76,
+   "buren": [
+    6,
+    10,
+    3,
+    2,
+    1
+   ]
+  },
+  {
+   "id": 6,
+   "pad": "06 Trance/2 Driving/Example Artist 6 - Made-up Track 6.mp3",
+   "naam": "Example Artist 6 - Made-up Track 6",
+   "genre": "06",
+   "niveau": "2",
+   "x": 66.7,
+   "y": 38.3,
+   "bpm": 137,
+   "duur": 6.9,
+   "eigen": false,
+   "model_genre": [
+    [
+     "03",
+     0.55
+    ],
+    [
+     "06",
+     0.4
+    ],
+    [
+     "14",
+     0.05
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.43,
+   "buren": [
+    5,
+    10,
+    3,
+    2,
+    1
+   ]
+  },
+  {
+   "id": 7,
+   "pad": "01 Feest & Populair/Feest/1 Opwarmen/Example Artist 7 - Made-up Track 7.mp3",
+   "naam": "Example Artist 7 - Made-up Track 7",
+   "genre": "01-Feest",
+   "niveau": "1",
+   "x": 21.6,
+   "y": 29.2,
+   "bpm": 122,
+   "duur": 4.7,
+   "eigen": true,
+   "model_genre": [
+    [
+     "01-Feest",
+     0.69
+    ],
+    [
+     "14",
+     0.22
+    ],
+    [
+     "03",
+     0.06
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.66,
+   "buren": [
+    8,
+    10,
+    9,
+    6,
+    5
+   ]
+  },
+  {
+   "id": 8,
+   "pad": "01 Feest & Populair/Feest/2 Dansen/Example Artist 8 - Made-up Track 8.mp3",
+   "naam": "Example Artist 8 - Made-up Track 8",
+   "genre": "01-Feest",
+   "niveau": "2",
+   "x": 24.4,
+   "y": 38.0,
+   "bpm": 125,
+   "duur": 5.6,
+   "eigen": false,
+   "model_genre": [
+    [
+     "01-Feest",
+     0.54
+    ],
+    [
+     "03",
+     0.32
+    ],
+    [
+     "03",
+     0.09
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.4,
+   "buren": [
+    7,
+    10,
+    9,
+    6,
+    5
+   ]
+  },
+  {
+   "id": 9,
+   "pad": "12 Reggae & Dub/Example Artist 9 - Made-up Track 9.mp3",
+   "naam": "Example Artist 9 - Made-up Track 9",
+   "genre": "12",
+   "niveau": "",
+   "x": 27.8,
+   "y": 68.1,
+   "bpm": 78,
+   "duur": 6.0,
+   "eigen": false,
+   "model_genre": [
+    [
+     "12",
+     0.57
+    ],
+    [
+     "06",
+     0.3
+    ],
+    [
+     "03",
+     0.09
+    ]
+   ],
+   "model_niveau": [],
+   "twijfel": 0.38,
+   "buren": [
+    10,
+    8,
+    4,
+    7,
+    1
+   ]
+  },
+  {
+   "id": 10,
+   "pad": "14 Drum & Bass/1 Liquid/Example Artist 10 - Made-up Track 10.mp3",
+   "naam": "Example Artist 10 - Made-up Track 10",
+   "genre": "14",
+   "niveau": "1",
+   "x": 49.0,
+   "y": 47.1,
+   "bpm": 175,
+   "duur": 4.3,
+   "eigen": false,
+   "model_genre": [
+    [
+     "14",
+     0.66
+    ],
+    [
+     "03",
+     0.24
+    ],
+    [
+     "03",
+     0.07
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.2
+    ],
+    [
+     "2",
+     0.5
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "twijfel": 0.29,
+   "buren": [
+    6,
+    2,
+    3,
+    8,
+    1
+   ]
+  }
+ ]
+}

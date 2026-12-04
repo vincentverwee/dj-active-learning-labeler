@@ -17,7 +17,7 @@ Short notes on what I tried, in order. Details and tables are in [results](resul
   there are enough: 64%. Built in: 5x weight, and only my labels from 20 per genre.
 - **Genre rounds.** `ronde <genre>` puts ~40 copies of one genre, spread over its energy
   levels, in `_Luisteren`, so I label one genre consistently in one sitting. Every decision
-  becomes my own label.
+  becomes my own label. After six rounds (~240 labels): genre accuracy 70.2%.
 - **Drop fingerprint and track structure (negative result).** Idea: energy is judged on an
   average, but trance has long breakdowns while eurodance stays constant. I also found that
   the normal fingerprint samples 15 s at 25/50/75% of the track, and 50% often lands in a

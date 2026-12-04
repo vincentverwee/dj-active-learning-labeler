@@ -5,7 +5,7 @@ copies my sorting, not an objective truth.
 
 ## Genre
 
-**69.2% accuracy**, 5-fold cross-validation, 1,632 tracks. DJ sets (`11 Sets & Mixes`) are left
+**70.2% accuracy**, 5-fold cross-validation, 1,625 tracks. DJ sets (`11 Sets & Mixes`) are left
 out: that folder is sorted by length, not by sound.
 
 ![Genre confusion matrix](img/confusion-matrix.png)
@@ -16,9 +16,10 @@ out: that folder is sorted by length, not by sound.
 | Accuracy, most confident 30% | 91% | 95% |
 | Auto-accepted when my label is right | 79% | 83% |
 
-After labeling 60 uncertain tracks with the app: 69.1%. After fixing the batch effect: 69.2%.
+After labeling 60 uncertain tracks with the app: 69.1%. After fixing the batch effect: 69.2%. After six genre
+rounds (~240 own labels): 70.2%.
 
-Strongest genres: Reggae & Dub 97%, Downtempo 90%, Techno 84%, 90s Rave 80%. Hardgroove has
+Strongest genres: Reggae & Dub 97%, Downtempo 90%, Techno 84%, 90s Rave 81%. Hardgroove has
 only 12 tracks, too few to judge.
 
 ## Reading the map
@@ -29,11 +30,11 @@ t-SNE keeps neighbours together; the axes and the distances between far-apart cl
 nothing.
 
 - **Techno** is on top, with Acid and Hardgroove mixed in. The model hears acid as techno with
-  a 303 line: Acid → Techno 50%.
+  a 303 line: Acid → Techno 56%.
 - **The party zone** (Eurodance, Remixes, Feest) overlaps. Those folders are about the moment
   in the night, not only about sound.
 - **Trance** flows into 90s Rave.
-- **UK Garage and Bassline** share a cluster (Bassline → UK Garage 29%).
+- **UK Garage and Bassline** share a cluster (Bassline → UK Garage 35%).
 - **House** is the band in the middle.
 - **Sing-alongs** (Meezingers) cluster as "songs".
 - **Downtempo** sits with Leftfield and calm Drum & Bass (D&B → Downtempo 30%).

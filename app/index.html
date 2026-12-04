@@ -3,164 +3,250 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>dj-active-labeler</title>
+<title>DJ Library Sorter Model</title>
 <style>
   :root { --bg:#111; --panel:#1b1b1b; --line:#2c2c2c; --fg:#eee; --dim:#8f8f8f; --acc:#4fc3f7; --ok:#81c784; --warn:#ffb74d; --bad:#ef5350; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.4 system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-  h1 { font-size: 16px; margin: 0; color: var(--dim); font-weight: 600; }
-  #progress { font-size: 22px; font-weight: 700; margin-left: 12px; font-variant-numeric: tabular-nums; }
-  #saved { color: var(--ok); font-size: 15px; opacity: 0; transition: opacity .4s; margin-right: auto; }
-  #saved.on { opacity: 1; transition: none; }
-  #bar { height: 3px; background: var(--line); }
-  #bar div { height: 100%; width: 0; background: var(--ok); transition: width .3s; }
-  button { font: inherit; font-size: 15px; background: var(--panel); color: var(--fg); border: 1px solid #3a3a3a; border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, "Segoe UI", sans-serif; padding-bottom: 120px; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  h1 { font-size: 15px; margin: 0 10px 0 0; color: var(--dim); font-weight: 600; }
+  h3 { font-size: 13px; color: var(--dim); font-weight: 600; margin: 12px 0 4px; }
+  button { font: inherit; font-size: 14px; background: var(--panel); color: var(--fg); border: 1px solid #3a3a3a; border-radius: 6px; padding: 5px 11px; cursor: pointer; }
   button:hover { border-color: var(--acc); }
+  .tab { font-size: 16px; padding: 6px 18px; }
+  .tab.on { border-color: var(--acc); color: var(--acc); }
+  #pending { color: var(--warn); margin-left: auto; }
   #reopen { border-color: var(--acc); }
-  #status { min-height: 1.4em; color: var(--dim); font-size: 15px; padding: 6px 16px; }
+  #markbar { position: sticky; top: 49px; z-index: 4; display: flex; gap: 10px; align-items: center; padding: 6px 14px; background: #2a2112; border-bottom: 1px solid var(--warn); }
+  #apply { border-color: var(--warn); color: var(--warn); font-weight: 700; }
+  #status { min-height: 1.4em; color: var(--dim); font-size: 14px; padding: 4px 14px; }
   #status.err { color: var(--bad); font-weight: 700; }
-  .wrap { display: grid; grid-template-columns: 290px 1fr; gap: 20px; padding: 0 16px; }
-  aside { position: sticky; top: 8px; align-self: start; max-height: calc(100vh - 110px); overflow: auto; }
-  #list { list-style: none; margin: 0; padding: 0; font-size: 14px; }
-  #list li { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #list li:hover { background: var(--panel); }
-  #list li.head { color: var(--dim); cursor: default; margin-top: 10px; font-weight: 600; background: none; }
-  #list li.cur { background: #233; outline: 1px solid var(--acc); }
-  #list b { font-weight: 700; min-width: 34px; }
-  #list span { overflow: hidden; text-overflow: ellipsis; color: #bbb; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #555; }
-  .ok .dot { background: var(--ok); } .x .dot { background: var(--warn); } .v .dot { background: var(--bad); }
-  .code { font-size: 40px; font-weight: 800; color: var(--acc); line-height: 1.1; }
-  .file { font-size: 19px; word-break: break-word; }
-  .hint { font-size: 14px; color: #777; min-height: 1.2em; }
-  .done { color: var(--ok); font-size: 15px; }
-  #wave { width: 100%; height: 120px; background: var(--panel); border-radius: 6px; cursor: pointer; display: block; margin-top: 8px; }
-  #time { color: var(--dim); font-size: 14px; margin: 3px 0 2px; font-variant-numeric: tabular-nums; }
-  table { border-collapse: collapse; margin: 6px 0 4px; width: 100%; }
-  td, th { padding: 3px 12px; border-bottom: 1px solid var(--line); text-align: left; }
-  th { color: var(--dim); font-weight: 400; font-size: 15px; width: 100px; }
-  tr.answer td { font-size: 22px; font-weight: 700; color: var(--ok); }
-  td.need { color: var(--warn) !important; font-size: 18px !important; }
-  #round { background: #1a2730; border-left: 3px solid var(--acc); padding: 6px 12px; margin-bottom: 8px; font-weight: 600; }
-  #ebtns { display: flex; gap: 8px; flex-wrap: wrap; min-height: 1.3em; margin: 4px 0 10px; color: var(--dim); font-size: 14px; }
-  #ebtns button.sel { border-color: var(--ok); color: var(--ok); }
-  #ebtns.big button { flex: 1; font-size: 20px; font-weight: 700; padding: 10px 12px; }
-  #panel { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #181818; border: 1px solid var(--acc); border-radius: 8px; padding: 10px; margin: 6px 0; }
-  #panel b { margin-right: 6px; }
-  #panel button { font-size: 17px; padding: 8px 14px; }
-  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 6px; margin: 8px 0 4px; }
-  .tile { position: relative; text-align: left; font-size: 14px; padding: 6px 10px; border: 1px solid #333; border-left: 4px solid var(--fam); background: color-mix(in srgb, var(--fam) 12%, var(--panel)); }
+  #summary { margin: 4px 14px; padding: 8px 12px; background: #182418; border-left: 3px solid var(--ok); white-space: pre-wrap; font-size: 14px; }
+  .view { padding: 4px 14px; }
+  .empty { padding: 40px 10px; color: var(--dim); font-size: 18px; }
+  .note { color: var(--dim); font-size: 14px; border-left: 3px solid var(--acc); padding: 4px 10px; margin-bottom: 10px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; }
+  .cols2 { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 18px; }
+  aside { min-width: 0; }
+  input, select { font: inherit; font-size: 14px; background: var(--panel); color: var(--fg); border: 1px solid #3a3a3a; border-radius: 6px; padding: 5px 9px; }
+  input[type=range], input[type=checkbox] { padding: 0; vertical-align: middle; }
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; font-size: 14px; color: var(--dim); }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-left: 4px solid var(--fam); opacity: .55; }
+  .chip.on { opacity: 1; background: color-mix(in srgb, var(--fam) 25%, var(--panel)); }
+  .mapwrap { position: relative; }
+  canvas.map { width: 100%; background: var(--panel); border-radius: 6px; display: block; cursor: grab; }
+  canvas.map.drag { cursor: grabbing; }
+  #exMap { height: 56vh; }
+  canvas.mini { aspect-ratio: 4 / 3; }
+  .tip { position: absolute; pointer-events: none; background: #000d; border: 1px solid #444; border-radius: 4px; padding: 3px 7px; font-size: 13px; white-space: nowrap; }
+  .hint { font-size: 13px; color: #777; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { padding: 3px 8px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; }
+  th { color: var(--dim); font-weight: 400; }
+  .list { margin-top: 8px; }
+  .list th[data-k] { cursor: pointer; user-select: none; }
+  .list tbody tr { cursor: pointer; }
+  .list tbody tr:hover { background: var(--panel); }
+  .list tr.cur { background: #233; outline: 1px solid var(--acc); }
+  .list td { white-space: nowrap; }
+  .list td.n { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scroll { max-height: 70vh; overflow: auto; }
+  .gdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--fam); margin-right: 5px; }
+  .chk { color: var(--ok); font-weight: 700; }
+  .badge { background: var(--bad); color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 12px; font-weight: 700; }
+  .tag { background: #23303a; color: var(--acc); border-radius: 4px; padding: 2px 8px; font-size: 13px; }
+  .sure { display: inline-block; width: 70px; height: 6px; background: var(--line); border-radius: 3px; vertical-align: middle; }
+  .sure i { display: block; height: 100%; border-radius: 3px; }
+  .name { font-size: 22px; font-weight: 700; word-break: break-word; }
+  .barrow { display: grid; grid-template-columns: 170px 1fr 42px; gap: 8px; align-items: center; font-size: 13px; margin: 2px 0; }
+  .barrow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .barrow i { display: block; height: 8px; border-radius: 4px; }
+  .barrow span:last-child { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+  ul.plain { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  ul.plain li { padding: 3px 6px; border-radius: 4px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  ul.plain li:hover { background: #2a2a2a; }
+  ul.plain li b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  ul.plain li span { color: var(--dim); }
+  .crate { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 8px; }
+  .crate li { cursor: grab; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .card { text-align: left; border-left: 5px solid var(--fam); padding: 10px 12px; }
+  .card b { display: block; font-size: 16px; margin-bottom: 4px; }
+  .prog { height: 6px; background: var(--line); border-radius: 3px; margin: 6px 0; }
+  .prog i { display: block; height: 100%; background: var(--ok); border-radius: 3px; }
+  .roundhead { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+  .big { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  /* labeling panel */
+  #labeler { margin-top: 10px; }
+  #lhead { font-size: 14px; color: var(--dim); margin-bottom: 6px; }
+  #lhead b { color: var(--fg); }
+  #lbig { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+  #lbig button.sel { border-color: var(--ok); color: var(--ok); }
+  #lbig.big button { flex: 1; font-size: 19px; font-weight: 700; padding: 10px 12px; }
+  #ldrill { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #181818; border: 1px solid var(--acc); border-radius: 8px; padding: 8px; margin: 6px 0; }
+  #ldrill button { font-size: 16px; padding: 7px 13px; }
+  #lgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .tile { position: relative; text-align: left; font-size: 13px; padding: 6px 10px; border: 1px solid #333; border-left: 4px solid var(--fam); background: color-mix(in srgb, var(--fam) 12%, var(--panel)); }
   .tile.now { outline: 2px solid #fff; outline-offset: -1px; }
   .tile.model::after { content: ''; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
   .tile.ans { box-shadow: inset 0 0 0 2px var(--ok); }
-  .legend { color: var(--dim); font-size: 13px; margin-bottom: 10px; }
-  .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  @media (min-width: 1450px) { .cols.withmap { grid-template-columns: minmax(0, 1fr) 430px; } }
-  .maphead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-  .maphead button { font-size: 13px; padding: 3px 9px; }
-  .mapwrap { position: relative; }
-  #map { width: 100%; aspect-ratio: 4 / 3; background: var(--panel); border-radius: 6px; display: block; cursor: grab; }
-  #map.drag { cursor: grabbing; }
-  #tip { position: absolute; pointer-events: none; background: #000d; border: 1px solid #444; border-radius: 4px; padding: 3px 7px; font-size: 13px; white-space: nowrap; }
-  #mapinfo h3 { font-size: 13px; color: var(--dim); font-weight: 600; margin: 10px 0 4px; }
-  .barrow { display: grid; grid-template-columns: 150px 1fr 42px; gap: 8px; align-items: center; font-size: 13px; margin: 2px 0; }
-  .barrow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .barrow i { display: block; height: 8px; border-radius: 4px; background: var(--fam, var(--acc)); }
-  .barrow span:last-child { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
-  #mBuren { list-style: none; margin: 0; padding: 0; font-size: 13px; }
-  #mBuren li { padding: 4px 6px; border-radius: 4px; cursor: pointer; display: flex; gap: 6px; }
-  #mBuren li:hover, #mBuren li.hl { background: #2a2a2a; }
-  #mBuren li span { color: var(--dim); }
-  #mBuren li b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-  input { font: inherit; width: 100%; background: var(--panel); color: var(--fg); border: 1px solid #3a3a3a; border-radius: 6px; padding: 7px 12px; }
-  input:focus { outline: 2px solid var(--acc); }
+  .tile.dupsug { outline: 2px solid var(--bad); }
+  .legend { color: var(--dim); font-size: 12px; margin-top: 6px; }
   #search { position: fixed; inset: 10% 25% auto; background: #181818; border: 2px solid var(--acc); border-radius: 8px; padding: 12px; z-index: 9; }
+  #search input { width: 100%; }
   #opts { list-style: none; margin: 8px 0 0; padding: 0; max-height: 60vh; overflow: auto; }
   #opts li { padding: 4px 10px; border-radius: 4px; cursor: pointer; }
   #opts li.sel { background: var(--acc); color: #000; }
-  footer { margin: 16px; color: var(--dim); font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  /* player */
+  #player { position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; background: #151515; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 280px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 14px; }
+  #pplay { font-size: 20px; width: 46px; }
+  #ptitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #wave { width: 100%; height: 70px; background: var(--panel); border-radius: 6px; cursor: pointer; display: block; }
+  #time { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+  footer { margin: 16px 14px; color: var(--dim); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
   kbd { background: var(--panel); border: 1px solid #444; border-radius: 4px; padding: 0 5px; color: var(--fg); }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Luisteren</h1>
-  <span id="progress"></span>
-  <span id="saved">✓ saved</span>
+  <h1 id="rootName">DJ Library</h1>
+  <button class="tab" data-v="explorer">Explorer</button>
+  <button class="tab" data-v="trainer">Trainer</button>
+  <button class="tab" data-v="inbox">Inbox</button>
+  <span id="pending"></span>
   <button id="reopen" hidden></button>
-  <button id="open">Open folder…</button>
-  <button id="refresh" title="Rescan the folder and _training.csv (F5 / R)">Refresh</button>
-  <button id="lib" title="Pick your library root (USB) to load the genre and energy folders">Library…</button>
-  <button id="dl">Download CSV</button>
+  <button id="pick" title="Pick your library root (e.g. Music\USB)">Library root…</button>
+  <button id="undo" title="Move the last batch of the app back">Undo last batch</button>
+  <button id="refresh" title="Reload the JSON files (R)">Refresh</button>
 </header>
-<div id="bar"><div></div></div>
-<div id="status">Pick your _Luisteren folder (or the USB library root). Chrome or Edge only.</div>
+<div id="markbar" hidden><span id="mbText"></span><button id="apply"></button><button id="clearMarks">Clear marks</button></div>
+<div id="status">Pick your library root. Chrome or Edge only.</div>
+<div id="summary" hidden></div>
 
-<div class="wrap">
-  <aside><ul id="list"></ul></aside>
-  <main>
-    <section id="track" hidden><div class="cols" id="cols"><div class="player">
-      <div id="round" hidden></div>
-      <div class="code" id="code"></div>
-      <div class="file" id="file"></div>
-      <div class="hint" id="reden"></div>
-      <canvas id="wave"></canvas>
-      <div id="time"></div>
-      <div class="done" id="answered"></div>
-      <table>
-        <tr><th></th><th>genre</th><th>energie</th></tr>
-        <tr><th>now</th><td id="nowG"></td><td id="nowE"></td></tr>
-        <tr><th>model</th><td id="modG"></td><td id="modE"></td></tr>
-        <tr class="answer"><th>answer</th><td id="ansG"></td><td id="ansE"></td></tr>
-      </table>
-      <div id="ebtns"></div>
-      <div id="panel" hidden></div>
-      <div id="grid"></div>
-      <div class="legend">white outline = now · blue dot = model · green = your answer. Click a genre, then its subfolder or energy: the last click saves.</div>
-      <input id="note" placeholder="N = note (Enter/Esc to return)">
-    </div>
-    <div id="mapbox" hidden>
-      <div class="maphead"><b>Map</b><button id="mapmode">kleur: genre</button></div>
-      <div class="mapwrap"><canvas id="map"></canvas><div id="tip" hidden></div></div>
-      <div class="hint">scroll = zoom · drag = pan · double-click = whole map</div>
-      <div id="mapinfo">
-        <h3>Model thinks</h3><div id="mGenre"></div>
-        <h3>Energy</h3><div id="mEnergy"></div>
-        <h3>Sounds most like</h3><ul id="mBuren"></ul>
+<section class="view" id="v-explorer" hidden>
+  <div class="empty" id="exEmpty" hidden></div>
+  <div class="cols" id="exBody">
+    <div>
+      <div class="filters">
+        <input id="fq" placeholder="search…" size="16">
+        <select id="flvl"><option value="">all levels</option><option value="1">1 low</option><option value="2">2 mid</option><option value="3">3 peak</option></select>
+        BPM <input type="range" id="fbmin"> <input type="range" id="fbmax"> <span id="fbpm"></span>
+        <label><input type="checkbox" id="fenergy"> colour by energy</label>
+        <label><input type="checkbox" id="fown"> only my own labels</label>
       </div>
-      <div class="hint" id="mapDate"></div>
-    </div></div></section>
-    <section id="finished" hidden><p class="code" id="finText"></p><p>Backspace goes back to the last track. Click any track on the left to change it.</p></section>
-  </main>
-</div>
+      <div class="chips" id="fgenres"></div>
+      <div class="mapwrap"><canvas id="exMap" class="map"></canvas></div>
+      <div class="hint">scroll = zoom · drag = pan · click = play · double-click = whole map</div>
+      <div class="scroll"><table class="list" id="exList"><thead><tr><th></th><th data-k="naam">name</th><th data-k="genre">genre</th><th data-k="niveau">level</th><th data-k="bpm">BPM</th><th data-k="duur">length</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="hint" id="exCount"></div>
+    </div>
+    <aside>
+      <div id="exDetail" class="hint">Click a dot or a row.</div>
+      <div id="exLabel"></div>
+      <div class="crate">
+        <div class="filters"><b>Crate</b> <select id="crSel"></select><button id="crNew">New</button><button id="crDel">Delete</button></div>
+        <ul class="plain" id="crList"></ul>
+        <div class="hint" id="crTotal"></div>
+        <div class="filters"><button id="crM3u">Export M3U8</button><button id="crCsv">Export CSV</button></div>
+        <div class="hint">Save the M3U8 in the library root: its paths are relative to it, so Rekordbox finds the files.</div>
+      </div>
+    </aside>
+  </div>
+</section>
 
-<div id="search" hidden>
-  <input id="q" placeholder="genre: type to filter (feest, meez, remix, 03, 07b, dnb…), ↑↓, Enter, Esc">
-  <ul id="opts"></ul>
+<section class="view" id="v-trainer" hidden>
+  <div class="empty" id="trEmpty" hidden></div>
+  <div id="trCards" class="cards"></div>
+  <div id="trRound" class="cols" hidden>
+    <div>
+      <div class="roundhead"><button id="trBack">← genres</button><b id="trTitle"></b><span class="big" id="trProg"></span><span class="tag" id="trGroup"></span></div>
+      <div class="name" id="trName"></div>
+      <div class="hint" id="trPad"></div>
+      <table style="margin:8px 0"><tr><th></th><th>genre</th><th>level</th></tr>
+        <tr><th>folder now</th><td id="trNowG"></td><td id="trNowE"></td></tr>
+        <tr><th>model</th><td id="trModG"></td><td id="trModE"></td></tr></table>
+      <div id="trLabel"></div>
+    </div>
+    <aside><div class="mapwrap"><canvas id="trMap" class="map mini"></canvas></div><div id="trBars"></div></aside>
+  </div>
+  <div id="trSum" hidden></div>
+</section>
+
+<section class="view" id="v-inbox" hidden>
+  <div class="note">Tracks you don't answer: the model decides at the next sorting run if it's sure enough; otherwise they stay here.</div>
+  <div class="empty" id="ibEmpty" hidden></div>
+  <div class="cols2" id="ibBody">
+    <div class="scroll"><table class="list" id="ibList"><thead><tr><th></th><th>name</th><th>suggestion</th><th>sure</th></tr></thead><tbody></tbody></table></div>
+    <div>
+      <div id="ibDetail"></div>
+      <div id="ibLabel"></div>
+      <div class="cols" style="grid-template-columns: minmax(0,1fr) minmax(0,1fr); margin-top: 12px">
+        <div class="mapwrap"><canvas id="ibMap" class="map mini"></canvas></div><div id="ibBars"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- one labeling panel, moved into whichever view needs it -->
+<div id="labeler" hidden>
+  <div id="lhead"></div>
+  <div id="lbig"></div>
+  <div id="ldrill" hidden></div>
+  <div id="lgrid"></div>
+  <div class="legend">white outline = folder now · blue dot = suggestion (M) · green = marked. Last click marks; nothing moves until "Verplaats".</div>
+</div>
+<div id="search" hidden><input id="q" placeholder="genre: type to filter (03, techno, dnb, feest…), ↑↓, Enter, Esc"><ul id="opts"></ul></div>
+
+<div id="player">
+  <button id="pplay">▶</button>
+  <div><div id="ptitle">—</div><div id="time"></div></div>
+  <canvas id="wave"></canvas>
+  <span></span>
 </div>
 
 <footer id="keys">
   <span><kbd>Space</kbd> play/pause</span><span><kbd>←</kbd><kbd>→</kbd> ±10s</span><span><kbd>↑</kbd><kbd>↓</kbd> ±25%</span><span><kbd>K</kbd> skim</span>
-  <span><kbd>Enter</kbd> save + next</span><span><kbd>M</kbd> take model</span><span><kbd>G</kbd>/<kbd>/</kbd> genre</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> energie</span>
-  <span><kbd>X</kbd> not sure (later)</span><span><kbd>V</kbd> verwijderen</span><span><kbd>N</kbd> note</span>
-  <span><kbd>Backspace</kbd> back</span><span><kbd>S</kbd> skip</span><span><kbd>R</kbd>/<kbd>F5</kbd> refresh</span><span><kbd>?</kbd> hide keys</span>
+  <span><kbd>Enter</kbd> keep current / accept suggestion (Inbox)</span><span><kbd>M</kbd> take suggestion</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> energy</span><span><kbd>G</kbd>/<kbd>/</kbd> genre search</span>
+  <span><kbd>X</kbd> decide later (unmark)</span><span><kbd>V</kbd>/<kbd>Del</kbd> DEL</span><span><kbd>S</kbd> skip</span><span><kbd>Esc</kbd> close</span><span><kbd>R</kbd>/<kbd>F5</kbd> refresh</span><span><kbd>?</kbd> hide keys</span>
 </footer>
 
 <script>
-// Genre search aliases: what you type -> folder code (the number at the start of the folder name). Edit freely.
+// Genre search aliases: what you type -> genre code (keys of "genres" in bibliotheek.json). Edit freely.
 const ALIASES = {
   house: '02', techno: '03', hg: '04', acid: '05', trance: '06',
   ukg: '07', garage: '07', bassline: '07b', bl: '07b', euro: '08',
   '90s': '09', rave: '09', leftfield: '10', breaks: '10',
   dub: '12', reggae: '12', chill: '13', downtempo: '13', triphop: '13', dnb: '14',
 };
+// One colour per genre code, the same palette as the library map in the README (sorter/portfolio/maak_figuren.py).
+const FAMILY = { '01-Feest': '#f4a261', '01-Meezingers': '#e9c46a', '01-Remixes': '#e76f51', '01': '#f4a261', '02': '#d62828', '03': '#adb5bd',
+                 '04': '#c77dff', '05': '#8ac926', '06': '#4cc9f0', '07': '#ff006e', '07b': '#b5179e', '08': '#ffbe0b', '09': '#3a86ff',
+                 '10': '#2a9d8f', '11': '#999999', '12': '#588157', '13': '#90be6d', '14': '#00b4d8' };
+const famCol = c => c === 'DEL' ? '#ef5350' : FAMILY[c] || FAMILY[String(c).split('-')[0]] || `hsl(${[...String(c)].reduce((h, x) => h * 31 + x.charCodeAt(0), 7) % 360} 55% 55%)`;
+const ECOL = { 1: '#4ea8de', 2: '#f4a261', 3: '#e5484d' }, ENAME = { 1: 'low', 2: 'mid', 3: 'peak' };
+
+// Files (paths relative to the library root, the sorter's conventions: sorter/sorteer.py)
+const LIBJ = '_app/bibliotheek.json', INBJ = '_app/inbox.json', VERW = '_Verwijderen (mag weg)';
+const LOGF = '_verplaatslog.csv', MENSF = '_Niet-muziek/_sorteer-tool/menselijke_labels.csv';
+const LOG_HEAD = ['run', 'tijd', 'oud pad', 'nieuw pad', 'reden'], MENS_HEAD = ['pad', 'bron', 'datum'];
+const TEST = /[?&](selftest|demo)/.test(location.search), LS = TEST ? 'dj-test-' : 'dj-';  // test runs never touch real marks/crates
+
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const sortKey = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+const split = p => { const k = p.lastIndexOf('/'); return [k < 0 ? '' : p.slice(0, k), p.slice(k + 1)]; };
+const stamp = () => new Date().toLocaleString('sv-SE');  // "2026-12-04 18:30:00", local time
+const nowISO = () => stamp().replace(' ', 'T'), today = () => stamp().slice(0, 10);
+const fmt = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
+function status(msg, err) { $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
+document.addEventListener('click', e => e.target.closest('button')?.blur());  // so Space/Enter don't re-press buttons
+document.addEventListener('change', e => /range|checkbox|select/.test(e.target.type) && e.target.blur());
 
 // ---- CSV (separator ;, UTF-8 with BOM) ----
-const HEAD = ['code', 'bestand', 'genre', 'energie', 'opmerking', 'tijd'];
 function parseCSV(text) {
-  text = text.replace(/^﻿/, '');
+  text = text.replace(/^\uFEFF/, '');
   const rows = []; let row = [], f = '', q = false;
   for (let k = 0; k < text.length; k++) {
     const c = text[k];
@@ -177,55 +263,14 @@ function parseCSV(text) {
   return rest.filter(r => r.some(Boolean)).map(r => Object.fromEntries(keys.map((key, j) => [key, (r[j] ?? '').trim()])));
 }
 const esc = v => /[;"\r\n]/.test(v = String(v ?? '')) ? '"' + v.replace(/"/g, '""') + '"' : v;
-const toCSV = rows => '﻿' + [HEAD, ...rows.map(r => HEAD.map(h => r[h]))].map(r => r.map(esc).join(';')).join('\r\n') + '\r\n';
+const csvLines = (head, rows) => rows.map(r => head.map(h => esc(r[h])).join(';')).join('\r\n') + '\r\n';
 { // self-check: CSV survives a round trip with ; quotes and newlines
-  const r = { code: 'N01', bestand: 'N01 a;"b".mp3', genre: '01 Feest & Populair/Feest', energie: '2', opmerking: 'x\ny', tijd: '2026-01-01 10:00:00' };
-  console.assert(JSON.stringify(parseCSV(toCSV([r]))[0]) === JSON.stringify(r), 'CSV round trip failed');
+  const r = { run: 'app-1', tijd: 't', 'oud pad': 'a;"b".mp3', 'nieuw pad': '03 Techno/x', reden: 'x\ny' };
+  console.assert(JSON.stringify(parseCSV('\uFEFF' + LOG_HEAD.join(';') + '\r\n' + csvLines(LOG_HEAD, [r]))[0]) === JSON.stringify(r), 'CSV round trip failed');
 }
 
-const AUDIO = /\.(mp3|wav|flac|aiff?|m4a|opus)$/i, OUT = 'training_antwoorden.csv';
-const ENERGY = { 1: '1 low', 2: '2 mid', 3: '3 peak' };
-const $ = id => document.getElementById(id);
-const en = v => (String(v ?? '').match(/^[123]/) || [''])[0];  // "2 Dansen" -> "2"
-const sortKey = (a, b) => a.localeCompare(b, undefined, { numeric: true });
-let dir, tracks = [], i = 0, answers = new Map(), info = new Map(), genres = [], energyNames = {}, libLoaded = false;
-let meta = {}, cur = {}, hist = [], sel = 0, shown = [];
-
-function status(msg, err) { $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
-let savedT;
-function flashSaved() { $('saved').classList.add('on'); clearTimeout(savedT); savedT = setTimeout(() => $('saved').classList.remove('on'), 1200); }
-
-async function scan(d, out = [], path = '') {
-  for await (const [name, h] of d.entries()) {
-    if (h.kind === 'directory') await scan(h, out, path + name + '/');
-    else if (AUDIO.test(name)) out.push({ name, path: path + name, h, code: (name.match(/^([A-Z]{1,3}\d+)/i) || [, ''])[1] });
-  }
-  return out;
-}
-async function readText(d, name) {
-  try { return await (await (await d.getFileHandle(name)).getFile()).text(); } catch { return null; }
-}
-
-// Genre list = numbered top-level library folders; subfolders that are not energy (1/2/3) become "Genre/Sub".
-// energyNames[genre] = { 1: '1 Opwarmen', ... } for genres that have energy subfolders.
-async function loadGenres(lib) {
-  const list = [], names = {}, isE = s => /^[123](\s|$)/.test(s);
-  for await (const [name, h] of lib.entries()) {
-    if (h.kind !== 'directory' || !/^\d+[a-z]?\s/i.test(name) || /^00\s/.test(name)) continue;
-    const subs = [];
-    for await (const [s, sh] of h.entries()) if (sh.kind === 'directory' && !isE(s)) subs.push([name + '/' + s, sh]);
-    for (const [g, gh] of subs.length ? subs : [[name, h]]) {
-      list.push(g);
-      for await (const [s, sh] of gh.entries()) if (sh.kind === 'directory' && isE(s)) (names[g] ??= {})[s[0]] = s;
-    }
-  }
-  genres = list.sort(sortKey); energyNames = names; libLoaded = true;
-}
-const needsE = g => libLoaded && !!energyNames[g];                      // genre has 1/2/3 folders
-const flat = g => libLoaded && genres.includes(g) && !energyNames[g];   // known genre without energy folders
-const eName = (g, e) => energyNames[g]?.[en(e)] || ENERGY[en(e)] || e || '-';
-
-// Remembered folder handles (IndexedDB), so the folder doesn't need picking every time.
+// ---- library root (remembered in IndexedDB) and file access ----
+let root = null;
 const idb = (mode, f) => new Promise((res, rej) => {
   const r = indexedDB.open('dj-labeler', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('h');
@@ -234,364 +279,577 @@ const idb = (mode, f) => new Promise((res, rej) => {
 });
 const remember = (key, h) => idb('readwrite', s => s.put(h, key)).catch(() => {});
 const recall = key => idb('readonly', s => s.get(key)).catch(() => null);
-
-// d = library root (finds 00 Inbox/_Luisteren itself) or the _Luisteren folder.
-async function useDir(d) {
-  let root = null;
-  try { dir = await (await d.getDirectoryHandle('00 Inbox')).getDirectoryHandle('_Luisteren'); root = d; } catch { dir = d; }
-  if (root) await loadGenres(root).catch(e => status('Could not read genre folders: ' + e.message, true));
-  $('reopen').hidden = true;
-  tracks = []; hist = [];
-  await refresh();
+async function dirAt(path, create = false) { let d = root; for (const s of path.split('/').filter(Boolean)) d = await d.getDirectoryHandle(s, { create }); return d; }
+async function fileAt(path) { const [d, n] = split(path); return (await dirAt(d)).getFileHandle(n); }
+async function readText(path) { try { return await (await (await fileAt(path)).getFile()).text(); } catch { return null; } }
+const exists = (d, name) => d.getFileHandle(name).then(() => true, () => false);
+async function freeName(d, name) {  // "a.mp3", "a (2).mp3", "a (3).mp3", ...
+  const [, base, ext = ''] = name.match(/^(.*?)(\.[^.]*)?$/);
+  for (let k = 1; ; k++) { const n = k === 1 ? name : `${base} (${k})${ext}`; if (!await exists(d, n)) return n; }
 }
-$('open').onclick = async () => {
-  if (!window.showDirectoryPicker) return status('This browser has no File System Access API. Use Chrome or Edge.', true);
-  let d;
-  try { d = await showDirectoryPicker({ id: 'dj-labeler', mode: 'readwrite' }); } catch { return; }
-  remember('dir', d); useDir(d);
-};
-$('lib').onclick = async () => {
-  try { const l = await showDirectoryPicker({ id: 'dj-library', mode: 'read' }); await loadGenres(l); remember('lib', l); status(genres.length + ' genres loaded'); show(false); } catch {}
-};
-(async () => {  // on page load: reopen the last folder, silently if Chrome still has permission, else via one click
-  const d = await recall('dir'), l = await recall('lib');
-  if (!d) return;
-  const tryOpen = async ask => {
-    for (const [h, mode] of [[l, 'read'], [d, 'readwrite']]) if (h && await h[ask ? 'requestPermission' : 'queryPermission']({ mode }) !== 'granted') return false;
-    if (l) await loadGenres(l).catch(() => {});
-    await useDir(d); return true;
-  };
-  if (await tryOpen(false).catch(() => false)) return;
-  $('reopen').textContent = 'Reopen ' + d.name; $('reopen').hidden = false;
-  $('reopen').onclick = () => tryOpen(true).catch(e => status('Cannot reopen: ' + e.message, true));
-})();
+// Append rows without rewriting what's there; header + BOM only for a new file.
+async function appendCSV(path, head, rows) {
+  if (!rows.length) return;
+  const [d, n] = split(path), h = await (await dirAt(d, true)).getFileHandle(n, { create: true }), f = await h.getFile();
+  const pre = !f.size ? '\uFEFF' + head.join(';') + '\r\n' : /\n$/.test(await f.slice(-1).text()) ? '' : '\r\n';
+  const w = await h.createWritable({ keepExistingData: true });
+  await w.seek(f.size); await w.write(pre + csvLines(head, rows)); await w.close();
+}
+// Move root-relative file `from` into folder `toDir` as `name` (" (2)" when taken, unless exact). Returns the new path.
+async function moveFile(from, toDir, name, exact) {
+  const [fd, fn] = split(from), src = await dirAt(fd), h = await src.getFileHandle(fn), dst = await dirAt(toDir, true);
+  if (exact && await exists(dst, name)) throw new Error('already exists: ' + toDir + '/' + name);
+  const nm = exact ? name : await freeName(dst, name), np = (toDir ? toDir + '/' : '') + nm;
+  if (h.move) {
+    try { await h.move(dst, nm); return np; }
+    catch (e) { if (e.name !== 'NotSupportedError') throw e; }  // locked file etc.: report; only "can't move here" falls back to copying
+  }
+  const f = await h.getFile(), nh = await dst.getFileHandle(nm, { create: true }), w = await nh.createWritable();
+  await w.write(f); await w.close();
+  if ((await nh.getFile()).size !== f.size) { await dst.removeEntry(nm); throw new Error('copy has the wrong size, original kept'); }
+  try { await src.removeEntry(fn); } catch (e) { await dst.removeEntry(nm); throw e; }  // original locked (Rekordbox): drop the copy
+  return np;
+}
 
-// Rescan audio + _training.csv + answers file. The answers file is the truth: if Claude Desktop deleted it, start fresh.
-let busy = false, saveFailed = false, saveSeq = 0;
-const isDone = t => answers.has(t.path);
-async function refresh() {
-  if (!dir || busy) return;
-  busy = true;
+// ---- data: _app/bibliotheek.json + _app/inbox.json (written by the sorter) ----
+let lib = null, inbox = null, libErr = '', inboxErr = '', G = {}, byId = new Map(), byPad = new Map(), loading = false;
+const lvName = (g, n) => G[g]?.niveaus.find(s => s[0] === String(n)) || (n ? `${n} ${ENAME[n] || ''}` : '-');
+const gName = g => g === 'DEL' ? 'DEL (verwijderen)' : G[g]?.pad || g || '-';
+function targetDir(g, n) {
+  if (g === 'DEL') return VERW;
+  const x = G[g]; if (!x) throw new Error('unknown genre ' + g);
+  if (!x.niveaus.length) return x.pad;
+  const lv = x.niveaus.find(s => s[0] === String(n)); if (!lv) throw new Error(`${g} needs an energy 1/2/3`);
+  return x.pad + '/' + lv;
+}
+function folderInfo(pad) {  // which genre/level a file's folder is, or null
+  const d = split(pad)[0];
+  for (const [c, x] of Object.entries(G)) {
+    if (d === x.pad) return { genre: c, niveau: '' };
+    const lv = x.niveaus.find(s => d === x.pad + '/' + s); if (lv) return { genre: c, niveau: lv[0] };
+  }
+  return null;
+}
+// The JSON is as old as the last sorter run: replay the app's own moves (and undos) logged since then.
+function replay(data, log, inInbox) {
+  const rs = log.filter(r => /^(undo-)?app-/.test(r.run) && r.tijd > (data.gemaakt || ''));
+  if (!rs.length) return;
+  data.tracks = data.tracks.filter(t => {
+    let p = t.pad; for (const r of rs) if (r['oud pad'] === p) p = r['nieuw pad'];
+    if (p === t.pad) return true;
+    if (inInbox) return false;  // moved into the library: it shows up there after the next sorter run
+    const f = folderInfo(p); if (!f) return false;  // now in _Verwijderen
+    Object.assign(t, f, { pad: p, naam: split(p)[1].replace(/\.[^.]+$/, ''), eigen: true });
+    return true;
+  });
+}
+async function load() {
+  if (!root || loading) return;
+  loading = true;
   try {
-    const seq = saveSeq;
-    await writing;
-    const curPath = tracks[i]?.path, found = await scan(dir);
-    info = new Map();
-    for (const r of parseCSV(await readText(dir, '_training.csv') || '')) { if (r.code) info.set(r.code, r); if (r.bestand) info.set(r.bestand, r); }
-    const fromFile = parseCSV(await readText(dir, OUT) || '');
-    try { kaart = JSON.parse(await readText(dir, '_kaart.json') || 'null'); if (!Array.isArray(kaart?.bibliotheek)) kaart = null; }
-    catch { kaart = null; }  // missing or half-written file: hide the map until the next refresh
-    // Never drop answers that are only in memory: a failed save, or a save queued while we were reading.
-    if (!saveFailed && seq === saveSeq) answers = new Map(fromFile.map(r => [r.bestand, r]));
-    if (!libLoaded) genres = [...new Set([...info.values()].flatMap(r => [r.nu_genre, r.model_genre]).filter(Boolean))].sort(sortKey);
-    tracks = found.sort((a, b) => sortKey(a.code || a.path, b.code || b.path) || sortKey(a.path, b.path));  // stable order by code
-    const open = tracks.filter(t => !isDone(t)).length;
-    status(tracks.length ? `${dir.name}: ${tracks.length} tracks, ${open} open, ${genres.length} genres${info.size ? ', _training.csv loaded' : ''}.`
-                         : 'No audio files (mp3, wav, flac, aiff, m4a, opus) in ' + dir.name);
-    const keep = tracks.findIndex(t => t.path === curPath);
-    if (keep >= 0) { i = keep; show(false); renderList(); }  // same track: keep playback and the answer in progress
-    else go(nextOpen(-1));
-  } catch (e) { status('Refresh failed: ' + e.message, true); }
-  finally { busy = false; }
+    const [lt, it, logt] = await Promise.all([readText(LIBJ), readText(INBJ), readText(LOGF)]);
+    const parse = (txt, file) => { if (txt == null) return [null, `No ${file} in "${root.name}" yet.`]; try { return [JSON.parse(txt), '']; } catch (e) { return [null, `${file} can't be read (${e.message}). Maybe it is still being written: Refresh in a moment.`]; } };
+    [lib, libErr] = parse(lt, LIBJ); [inbox, inboxErr] = parse(it, INBJ);
+    G = lib?.genres || {};
+    for (const x of Object.values(G)) x.niveaus ||= [];
+    const log = parseCSV(logt || '');
+    if (lib) replay(lib, log, false);
+    if (inbox) { inbox.tracks.forEach(t => t.inbox = true); replay(inbox, log, true); }
+    byId = new Map((lib?.tracks || []).map(t => [t.id, t]));
+    byPad = new Map([...(lib?.tracks || []), ...(inbox?.tracks || [])].map(t => [t.pad, t]));
+    exInitFilters();
+    status(`${root.name}: ${lib ? lib.tracks.length + ' library tracks (data ' + (lib.gemaakt || '?').replace('T', ' ').slice(0, 16) + ')' : 'no library data'}, ${inbox ? inbox.tracks.length + ' in the inbox' : 'no inbox data'}.`);
+    renderView(); renderMarkbar();
+  } catch (e) { status('Loading failed: ' + e.message, true); }
+  finally { loading = false; }
 }
-// First open track after `from`, wrapping around; tracks.length when nothing is open.
-const nextOpen = from => { const open = tracks.map((t, j) => j).filter(j => !isDone(tracks[j])); return open.find(j => j > from) ?? open[0] ?? tracks.length; };
-$('refresh').onclick = refresh;
-addEventListener('focus', refresh);
-$('dl').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([toCSV(rows())], { type: 'text/csv' }));
-  a.download = OUT; a.click();
+async function useRoot(h) { root = h; $('rootName').textContent = h.name; $('reopen').hidden = true; await load(); }
+$('pick').onclick = async () => {
+  if (!window.showDirectoryPicker) return status('This browser has no File System Access API. Use Chrome or Edge.', true);
+  try { const h = await showDirectoryPicker({ id: 'dj-library', mode: 'readwrite' }); remember('root', h); useRoot(h); } catch {}
 };
-document.addEventListener('click', e => e.target.closest('button')?.blur());  // so Space/Enter don't re-press buttons
+$('refresh').onclick = load;
+addEventListener('focus', load);
 
-const rows = () => [...answers.values()].sort((a, b) => sortKey(a.code || a.bestand, b.code || b.bestand));
-let writing = Promise.resolve();
-function save() {
-  const data = toCSV(rows());
-  saveSeq++;
-  writing = writing.then(async () => {
-    const w = await (await dir.getFileHandle(OUT, { create: true })).createWritable();
-    await w.write(data); await w.close();
-    saveFailed = false; flashSaved();
-  }).catch(e => { saveFailed = true; status('SAVE FAILED: ' + e.message + ' (use Download CSV)', true); });
+// ---- marks: decisions waiting for "Verplaats" (localStorage) ----
+let marks = JSON.parse(localStorage[LS + 'marks'] || '{}');
+function saveMarks() { localStorage[LS + 'marks'] = JSON.stringify(marks); renderMarkbar(); }
+function renderMarkbar() {
+  const n = Object.keys(marks).length;
+  $('pending').textContent = n ? `${n} pending` : '';
+  $('markbar').hidden = !n;
+  $('mbText').textContent = `${n} track${n === 1 ? '' : 's'} marked`;
+  $('apply').textContent = `Verplaats ${n} track${n === 1 ? '' : 's'}`;
 }
+const check = t => marks[t.pad] ? el('span', { className: 'chk', textContent: '✓', title: 'marked: ' + gName(marks[t.pad].genre) + (marks[t.pad].niveau ? ' · ' + marks[t.pad].niveau : '') }) : '';
+$('clearMarks').onclick = () => { marks = {}; saveMarks(); renderView(); };
 
-// ---- navigation: Backspace walks the tracks you actually visited ----
-function visit(j) { if (tracks[i] && j !== i) hist.push(tracks[i].path); go(j); }
-function back() {
-  while (hist.length) { const j = tracks.findIndex(t => t.path === hist.at(-1)); hist.pop(); if (j >= 0 && j !== i) return go(j); }
-  status('No earlier track.');
-}
-function go(n) {
-  i = Math.max(0, Math.min(n, tracks.length));
-  show(true); renderList();
-  const t = tracks[i];
-  if (t) load(t); else { keepPos(); audio.pause(); token++; }
-}
-// Fill the screen for tracks[i]. reset = new track: start the answer from the saved answer or "now".
-function show(reset) {
-  const t = tracks[i], done = tracks.filter(isDone).length;
-  $('progress').textContent = tracks.length ? `${done} / ${tracks.length}` : '';
-  $('bar').firstChild.style.width = tracks.length ? done / tracks.length * 100 + '%' : 0;
-  $('track').hidden = !t; $('finished').hidden = !t && !tracks.length ? true : !!t;
-  if (!t) {
-    const x = [...answers.values()].filter(a => a.genre === 'X').length;
-    $('finText').textContent = `Nothing open 🎉${x ? ` (${x} marked X for later)` : ''}`;
-    return;
-  }
-  meta = info.get(t.code) || info.get(t.path) || {};
-  const a = answers.get(t.path);
-  if (reset || !cur.genre) {  // also when a refresh brings a "now" for a track I haven't answered yet
-    cur = { genre: a?.genre ?? meta.nu_genre ?? '', energie: en(a?.energie ?? meta.nu_energie) };
-    if (flat(cur.genre)) cur.energie = '';
-  }
-  if (reset) { $('note').value = a?.opmerking ?? ''; closePanel(); }
-  const r = roundInfo();
-  $('round').hidden = !r; $('round').textContent = r ? `Genre round: ${r.name}, ${r.n} tracks` : '';
-  $('ebtns').classList.toggle('big', !!r);  // in a genre round, energy is what I mostly judge
-  $('code').textContent = t.code || '—';
-  $('file').textContent = t.path;
-  $('reden').textContent = meta.reden || '';
-  $('answered').textContent = a ? `✓ answered ${a.tijd}` : '';
-  $('nowG').textContent = meta.nu_genre || '-'; $('nowE').textContent = meta.nu_energie ? eName(meta.nu_genre, meta.nu_energie) : '-';
-  $('modG').textContent = meta.model_genre || '-'; $('modE').textContent = meta.model_energie ? eName(meta.model_genre, meta.model_energie) : '-';
-  render();
-}
-function render() {
-  const g = cur.genre, need = needsE(g) && !cur.energie;
-  $('ansG').textContent = g || '(press G)';
-  $('ansE').textContent = need ? 'press 1/2/3' : cur.energie ? eName(g, cur.energie) : '-';
-  $('ansE').className = need ? 'need' : '';
-  // Energy buttons for the answer's genre: real folder names; a click saves and goes to the next track.
-  const eb = $('ebtns'); eb.innerHTML = '';
-  const names = energyNames[g] || (!libLoaded && g && !/^[XV]$/.test(g) ? ENERGY : null);
-  if (names) for (const [n, name] of Object.entries(names)) {
-    const b = document.createElement('button'); b.textContent = name; b.className = cur.energie === n ? 'sel' : '';
-    b.onclick = () => commit(g, n); eb.append(b);
-  } else eb.textContent = flat(g) ? 'no energy folders' : '';
-  renderGrid(); mapShow();
-}
-
-// ---- genre grid: tiles per top folder, coloured by family ----
-const FAMILY = { '01': '#f4a261', '08': '#f4a261', '02': '#e5484d', '07': '#e5484d', '07b': '#e5484d', '03': '#adb5bd', '04': '#adb5bd', '05': '#adb5bd',
-                 '06': '#4cc9f0', '09': '#4cc9f0', '10': '#90be6d', '12': '#90be6d', '13': '#90be6d', '14': '#2ec4b6', '11': '#777' };
-const topOf = g => (g || '').split('/')[0], codeOf = g => g.split(' ')[0];
-function renderGrid() {
-  const grid = $('grid'); grid.innerHTML = '';
-  if (!tracks[i]) return;
-  const now = topOf(meta.nu_genre), mod = topOf(meta.model_genre), ans = topOf(cur.genre);
-  for (const t of [...new Set(genres.map(topOf)), 'X', 'V']) {
-    const b = document.createElement('button');
-    b.textContent = t === 'X' ? 'X  Nakijken' : t === 'V' ? 'V  Verwijderen' : t;
-    b.className = 'tile' + (t === now ? ' now' : '') + (t === mod ? ' model' : '') + (t === ans ? ' ans' : '');
-    b.style.setProperty('--fam', { X: 'var(--warn)', V: 'var(--bad)' }[t] || FAMILY[codeOf(t)] || '#666');
-    b.onclick = () => tile(t); grid.append(b);
-  }
-}
-function tile(t) {
-  if (t === 'X' || t === 'V') return commit(t, '');
-  const subs = genres.filter(g => g.startsWith(t + '/'));
-  if (subs.length) return openPanel(t, subs.map(s => [s.split('/').pop(), () => chooseGenre(s)]));
-  chooseGenre(t);
-}
-function chooseGenre(g) {
-  closePanel();
-  if (needsE(g)) { pick(g); return openPanel(g, Object.entries(energyNames[g]).map(([n, name]) => [name, () => commit(g, n)])); }
-  if (flat(g)) return commit(g, '');
-  pick(g);  // no library loaded: genre is set, energy via 1/2/3 or the buttons, then Enter
-}
-function openPanel(title, items) {
-  const p = $('panel'); p.innerHTML = ''; p.hidden = false;
-  const b = document.createElement('b'); b.textContent = title; p.append(b);
-  for (const [label, fn] of items) { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; p.append(x); }
-  const c = document.createElement('button'); c.textContent = 'Esc'; c.onclick = closePanel; p.append(c);
-}
-function closePanel() { $('panel').hidden = true; }
-
-// Genre round: most tracks in _Luisteren come from one genre (reden "genre-ronde 03 ...").
-const codeName = k => {
-  const [num, sub] = k.split('-'), t = [...new Set(genres.map(topOf))].find(g => codeOf(g) === num);
-  if (!t) return k;
-  return (sub && genres.find(g => g.startsWith(t + '/') && g.split('/')[1].toLowerCase().startsWith(sub.toLowerCase()))) || t;
-};
-function roundInfo() {
-  const ks = tracks.map(t => ((info.get(t.code) || info.get(t.path) || {}).reden || '').match(/^genre-ronde (\S+)/)?.[1]).filter(Boolean);
-  const count = {}; ks.forEach(k => count[k] = (count[k] || 0) + 1);
-  const [k, n] = Object.entries(count).sort((a, b) => b[1] - a[1])[0] || [];
-  return k && n >= tracks.length / 2 ? { name: codeName(k), n } : null;
-}
-
-// ---- map panel, fed by _kaart.json from the sorter (t-SNE of the fingerprints, x/y in 0-100) ----
-let kaart = null, view = { cx: 50, cy: 50, z: 1 }, mapMode = 'genre', hl = null, hover = null, centredOn = null, dragFrom = null;
-const ECOL = { 1: '#4ea8de', 2: '#f4a261', 3: '#e5484d' };
-const famCol = code => FAMILY[String(code).split('-')[0]] || '#777';  // same colours as the genre tiles
-const gName = code => kaart?.genres?.[code] || code;
-const lvlName = (code, e) => e ? eName(gName(code), e) : 'no levels';
-const mapTrack = () => tracks[i] && kaart?.luister?.[tracks[i].code];
-function mapFocus() {  // genre whose energy the map and bars show: "now", else the model's top genre
-  const m = mapTrack(), inv = Object.fromEntries(Object.entries(kaart?.genres || {}).map(([c, p]) => [p, c]));
-  return inv[meta.nu_genre] || inv[cur.genre] || m?.genre_kans?.[0]?.[0];
-}
-function mapShow() {
-  const on = !!kaart && !!tracks[i];
-  $('mapbox').hidden = !on; $('cols').classList.toggle('withmap', on);
-  if (!on) return;
-  const m = mapTrack(), focus = mapFocus();
-  if (m && centredOn !== tracks[i].code) { view.cx = m.x; view.cy = m.y; centredOn = tracks[i].code; hl = null; }
-  const bars = (el, rows) => {
-    el.innerHTML = '';
-    for (const [label, p, col] of rows) {
-      const r = document.createElement('div'); r.className = 'barrow';
-      const a = document.createElement('span'), w = document.createElement('span'), bar = document.createElement('i'), b = document.createElement('span');
-      a.textContent = label; a.title = label; bar.style.width = Math.round(p * 100) + '%'; if (col) bar.style.setProperty('--fam', col);
-      b.textContent = Math.round(p * 100) + '%'; w.append(bar); r.append(a, w, b); el.append(r);
+let busy = false;
+$('apply').onclick = applyMarks;
+async function applyMarks() {
+  if (!root || busy) return;
+  if (root.requestPermission && await root.requestPermission({ mode: 'readwrite' }) !== 'granted') return status('No write permission on the library root.', true);
+  busy = true;
+  const run = 'app-' + stamp().replace(/[-:]/g, '').replace(' ', '-'), labels = [], sum = { moved: 0, confirmed: 0, skipped: [] };
+  try {
+    for (const [pad, m] of Object.entries(marks)) {
+      status(`Moving… ${sum.moved + sum.confirmed + sum.skipped.length + 1} / ${Object.keys(marks).length}`);
+      let np;
+      try {
+        const dir = targetDir(m.genre, m.niveau), [d, name] = split(pad);
+        const ext = name.match(/\.[^.]+$/)?.[0] || '', clean = (m.naam || '').replace(/[\\/:*?"<>|]/g, '').trim();
+        const want = clean ? (clean.toLowerCase().endsWith(ext.toLowerCase()) ? clean : clean + ext) : name;
+        if (dir === d && want === name) { np = pad; sum.confirmed++; }
+        else {
+          np = await moveFile(pad, dir, want);
+          const why = m.genre === 'DEL' ? 'verwijderen' : m.genre + (m.niveau ? ' niveau ' + m.niveau : '');
+          // logged per file, so a crash halfway never leaves an unlogged move
+          await appendCSV(LOGF, LOG_HEAD, [{ run, tijd: nowISO(), 'oud pad': pad, 'nieuw pad': np, reden: `app ${m.bron}: ${why}${m.m ? ' (M)' : ''}${want !== name ? ' + hernoemd' : ''}` }]);
+          sum.moved++;
+        }
+      } catch (e) { sum.skipped.push(`${pad}: ${e.name === 'NoModificationAllowedError' ? 'file is locked (open in Rekordbox?)' : e.message}`); continue; }
+      if (m.genre !== 'DEL') labels.push({ pad: np, bron: 'app-' + m.bron + (m.m ? ' M' : ''), datum: today() });
+      delete marks[pad]; saveMarks();
     }
-    if (!rows.length) el.textContent = m ? '-' : 'This track is not on the map yet (run the sorter\'s kaart).';
+    const have = new Set(parseCSV(await readText(MENSF) || '').map(r => r.pad));
+    await appendCSV(MENSF, MENS_HEAD, labels.filter(r => !have.has(r.pad)))
+      .catch(e => sum.skipped.push(`menselijke_labels.csv not written: ${e.message}`));
+  } catch (e) { sum.skipped.push('batch stopped: ' + e.message); }
+  finally { busy = false; }
+  showSummary(`Batch ${run}: ${sum.moved} moved · ${sum.confirmed} confirmed · ${sum.skipped.length} skipped/errors.` +
+    (sum.skipped.length ? '\n' + sum.skipped.join('\n') : '') + (sum.moved ? '\nRekordbox: run Relocate for moved tracks.' : ''));
+  await load();
+  return sum;
+}
+let undoArmed = null;
+$('undo').onclick = async () => {  // two clicks instead of a confirm() dialog
+  const log = parseCSV(await readText(LOGF) || ''), undone = new Set(log.filter(r => r.run.startsWith('undo-app-')).map(r => r.run.slice(5)));
+  const run = [...new Set(log.map(r => r.run))].filter(r => r.startsWith('app-') && !undone.has(r)).at(-1);
+  if (!run) return status('No app batch to undo.');
+  if (undoArmed !== run) { undoArmed = run; $('undo').textContent = `Click again: undo ${run}`; return; }
+  undoArmed = null; $('undo').textContent = 'Undo last batch';
+  await undoRun(run, log);
+};
+async function undoRun(run, log) {
+  if (busy) return;
+  busy = true;
+  let n = 0; const errs = [];
+  try {
+    for (const r of log.filter(r => r.run === run).reverse()) {
+      try {
+        const [d, name] = split(r['oud pad']);
+        await moveFile(r['nieuw pad'], d, name, true);
+        await appendCSV(LOGF, LOG_HEAD, [{ run: 'undo-' + run, tijd: nowISO(), 'oud pad': r['nieuw pad'], 'nieuw pad': r['oud pad'], reden: 'undo ' + run }]);
+        n++;
+      } catch (e) { errs.push(`${r['nieuw pad']}: ${e.message}`); }
+    }
+  } finally { busy = false; }
+  showSummary(`Undo ${run}: ${n} moved back` + (errs.length ? `, ${errs.length} failed:\n` + errs.join('\n') : '.') + (n ? '\nRekordbox: run Relocate for moved tracks.' : ''));
+  await load();
+  return { n, errs };
+}
+function showSummary(txt) { $('summary').textContent = txt; $('summary').hidden = false; }
+
+// ---- labeling panel (shared by the 3 views) ----
+// ctx: { t, bron, cur: {genre, niveau} (folder now; Inbox: the suggestion), sug: {genre, niveau}, big: genre code with big energy buttons, dupe, onDone(mark|null), skip() }
+let L = null, drill = null;
+function openLabeler(host, ctx) { L = ctx; drill = null; host.append($('labeler')); $('labeler').hidden = false; renderLabeler(); }
+function closeLabeler() { L = null; $('labeler').hidden = true; }
+const topOf = c => G[c]?.pad.split('/')[0];
+function renderLabeler() {
+  if (!L) return;
+  const m = marks[L.t.pad], show = x => x?.genre ? gName(x.genre) + (x.niveau ? ' · ' + lvName(x.genre, x.niveau) : '') : '-';
+  $('lhead').innerHTML = '';
+  $('lhead').append('now: ', el('b', { textContent: show(L.cur) }), ' · suggestion (M): ', el('b', { textContent: show(L.sug) }),
+    ...(m ? [' · marked: ', el('b', { className: 'chk', textContent: '✓ ' + show(m) })] : []));
+  const bg = L.big || L.cur?.genre, lb = $('lbig'); lb.innerHTML = ''; lb.className = L.big ? 'big' : '';
+  for (const s of G[bg]?.niveaus || []) lb.append(el('button', { textContent: s, className: m?.genre === bg && m.niveau === s[0] ? 'sel' : '', onclick: () => decide(bg, s[0]) }));
+  const dr = $('ldrill'); dr.hidden = !drill; dr.innerHTML = '';
+  if (drill) { dr.append(el('b', { textContent: drill.title })); for (const [label, fn] of drill.items) dr.append(el('button', { textContent: label, onclick: fn })); dr.append(el('button', { textContent: 'Esc', onclick: () => { drill = null; renderLabeler(); } })); }
+  const grid = $('lgrid'); grid.innerHTML = '';
+  const tops = [...new Set(Object.keys(G).map(topOf))].sort(sortKey);
+  for (const top of [...tops, 'X', 'DEL']) {
+    const codes = Object.keys(G).filter(c => topOf(c) === top).sort(sortKey);
+    const b = el('button', { textContent: top === 'X' ? 'X  decide later' : top === 'DEL' ? 'DEL  verwijderen' : top });
+    b.className = 'tile' + (top === topOf(L.cur?.genre) ? ' now' : '') + (top === topOf(L.sug?.genre) ? ' model' : '') +
+      (m && (top === topOf(m.genre) || top === m.genre) ? ' ans' : '') + (top === 'DEL' && L.dupe ? ' dupsug' : '');
+    b.style.setProperty('--fam', { X: 'var(--warn)', DEL: 'var(--bad)' }[top] || famCol(codes[0]));
+    b.onclick = () => top === 'X' || top === 'DEL' ? decide(top, '') : codes.length > 1 ? (drill = { title: top, items: codes.map(c => [G[c].pad.split('/').pop(), () => pickGenre(c)]) }, renderLabeler()) : pickGenre(codes[0]);
+    grid.append(b);
+  }
+}
+function pickGenre(c) {
+  if (!G[c]?.niveaus.length) return decide(c, '');
+  drill = { title: G[c].pad, genre: c, items: G[c].niveaus.map(s => [s, () => decide(c, s[0])]) };
+  renderLabeler();
+}
+function decide(g, n, viaM) {
+  if (!L) return;
+  if (!g) return status('No genre to take here: pick one.');
+  const t = L.t;
+  if (g === 'X') delete marks[t.pad];
+  else {
+    if (g !== 'DEL' && !G[g]) return status(`Unknown genre "${g}".`, true);
+    const lv = g === 'DEL' || !G[g].niveaus.length ? '' : String(n || '');
+    if (g !== 'DEL' && G[g].niveaus.length && !G[g].niveaus.some(s => s[0] === lv)) { status(`Pick an energy 1/2/3 for ${G[g].pad}.`); return pickGenre(g); }
+    marks[t.pad] = { genre: g, niveau: lv, bron: L.bron, m: !!viaM, was: { genre: t.genre || '', niveau: t.niveau || '' },
+                     naam: L.bron === 'inbox' ? t.voorstel?.bestandsnaam || '' : '' };
+  }
+  drill = null; saveMarks();
+  const ctx = L; renderLabeler(); ctx.onDone(marks[t.pad] || null);
+}
+
+// ---- genre search (G or /) ----
+let shown = [], sel = 0;
+function matches(q) {
+  q = q.trim().toLowerCase();
+  const codes = Object.keys(G).sort(sortKey);
+  if (!q) return codes;
+  const score = c => {
+    const l = (c + ' ' + G[c].pad).toLowerCase(), last = G[c].pad.toLowerCase().split('/').pop().replace(/^\d+[a-z]?\s+/, '');
+    if (c.toLowerCase() === q || c === ALIASES[q] || last.startsWith(q)) return 0;
+    if (l.split(/[\s/-]+/).some(w => w.startsWith(q))) return 1;
+    return l.includes(q) ? 2 : 9;
   };
-  bars($('mGenre'), (m?.genre_kans || []).slice(0, 3).map(([c, p]) => [gName(c), p, famCol(c)]));
-  const ek = m?.energie_kans?.[focus] ? [focus, m.energie_kans[focus]] : m?.energie_kans?.[m.genre_kans?.[0]?.[0]] ? [m.genre_kans[0][0], m.energie_kans[m.genre_kans[0][0]]] : null;
-  bars($('mEnergy'), ek ? ek[1].map(([e, p]) => [lvlName(ek[0], e), p, ECOL[e]]) : []);
-  const ul = $('mBuren'); ul.innerHTML = '';
-  (m?.buren || []).forEach(([naam, code, e, sim], k) => {
-    const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
-    b.textContent = naam; b.title = naam; s.textContent = `${gName(code)} · ${lvlName(code, e)} · ${Math.round(sim * 100)}%`;
-    li.className = hl?.buur === k ? 'hl' : ''; li.append(b, s);
-    li.onclick = () => { const j = kaart.bibliotheek.findIndex(p => p[4] === naam && p[2] === code); hl = { buur: k, j }; mapShow(); };
+  return codes.map(c => [score(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
+function openSearch() { if (!L) return; $('search').hidden = false; $('q').value = ''; filterOpts(); $('q').focus(); }
+function closeSearch() { $('search').hidden = true; $('q').blur(); }
+function filterOpts() {
+  shown = matches($('q').value); sel = 0; $('opts').innerHTML = '';
+  shown.forEach(c => $('opts').append(el('li', { textContent: `${c}   ${G[c].pad}`, onmousedown: () => { closeSearch(); pickGenre(c); } })));
+  markOpt();
+}
+function markOpt() { [...$('opts').children].forEach((li, j) => { li.className = j === sel ? 'sel' : ''; if (j === sel) li.scrollIntoView({ block: 'nearest' }); }); }
+$('q').oninput = filterOpts;
+$('q').onkeydown = e => {
+  if (e.key === 'ArrowDown') sel = Math.min(sel + 1, shown.length - 1);
+  else if (e.key === 'ArrowUp') sel = Math.max(sel - 1, 0);
+  else if (e.key === 'Enter') { const c = shown[sel]; closeSearch(); return c && pickGenre(c); }
+  else if (e.key === 'Escape') return closeSearch();
+  else return;
+  e.preventDefault(); markOpt();
+};
+$('q').onblur = () => setTimeout(closeSearch, 100);
+
+// ---- map: canvas of the t-SNE positions (x,y 0-100), zoom + pan, used by all 3 views ----
+// o: pts() tracks, col(t), dim(t), focus() track, links() tracks, click(t), follow (centre on the focus when it changes)
+function makeMap(c, o) {
+  let view = { cx: 50, cy: 50, z: 1 }, drag = null, hover = null, last = null;
+  const tip = el('div', { className: 'tip', hidden: true }); c.after(tip);
+  const scale = () => Math.min(c.width, c.height) / 100 * view.z * 0.94;
+  const scr = (x, y) => { const s = scale(); return [(x - view.cx) * s + c.width / 2, (y - view.cy) * s + c.height / 2]; };
+  function draw() {
+    const d = devicePixelRatio, w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d);
+    if (!w || !h) return;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const f = o.focus();
+    if (o.follow && f && f !== last) { view = { cx: f.x, cy: f.y, z: 2.5 }; }
+    last = f;
+    const g = c.getContext('2d'), r = Math.max(1.8, 1.4 * Math.sqrt(view.z)) * d, pts = o.pts();
+    g.clearRect(0, 0, w, h);
+    const dot = (t, col, a) => { const [x, y] = scr(t.x, t.y); g.globalAlpha = a; g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+    pts.forEach(t => o.dim?.(t) && dot(t, o.col(t), 0.12));
+    pts.forEach(t => !o.dim?.(t) && dot(t, o.col(t), 1));
+    g.globalAlpha = 1;
+    const ring = (x, y, rad, col, lw) => { g.strokeStyle = col; g.lineWidth = lw * d; g.beginPath(); g.arc(x, y, rad, 0, 7); g.stroke(); };
+    if (f) {
+      const [x, y] = scr(f.x, f.y);
+      for (const b of o.links?.() || []) {
+        const [bx, by] = scr(b.x, b.y);
+        g.strokeStyle = '#ffd166'; g.lineWidth = d; g.beginPath(); g.moveTo(x, y); g.lineTo(bx, by); g.stroke(); ring(bx, by, 5 * d, '#ffd166', 1.5);
+      }
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 5 * d, 0, 7); g.fill(); ring(x, y, 10 * d, '#4fc3f7', 2.5);
+    }
+    tip.hidden = !hover;
+    if (hover) { tip.textContent = hover.text; tip.style.left = Math.min(hover.sx + 12, c.clientWidth - tip.offsetWidth - 4) + 'px'; tip.style.top = hover.sy + 12 + 'px'; }
+  }
+  function near(sx, sy) {  // closest track within 8 px
+    let best = null, bd = (8 * devicePixelRatio) ** 2;
+    for (const t of o.pts()) { const [x, y] = scr(t.x, t.y), dd = (x - sx) ** 2 + (y - sy) ** 2; if (dd < bd) { bd = dd; best = t; } }
+    return best;
+  }
+  c.onwheel = e => {
+    e.preventDefault();
+    const s0 = scale(), mx = e.offsetX * devicePixelRatio, my = e.offsetY * devicePixelRatio;
+    const x = (mx - c.width / 2) / s0 + view.cx, y = (my - c.height / 2) / s0 + view.cy;  // point under the mouse stays put
+    view.z = Math.min(40, Math.max(0.5, view.z * (e.deltaY < 0 ? 1.25 : 0.8)));
+    const s1 = scale(); view.cx = x - (mx - c.width / 2) / s1; view.cy = y - (my - c.height / 2) / s1; draw();
+  };
+  c.onmousedown = e => { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, moved: false }; c.classList.add('drag'); };
+  c.onmouseup = e => { if (drag && !drag.moved) { const t = near(e.offsetX * devicePixelRatio, e.offsetY * devicePixelRatio); if (t) o.click?.(t); } };
+  addEventListener('mouseup', () => { drag = null; c.classList.remove('drag'); });
+  c.onmousemove = e => {
+    if (drag && (drag.moved ||= Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4)) {
+      const s = scale() / devicePixelRatio; view.cx = drag.cx - (e.clientX - drag.x) / s; view.cy = drag.cy - (e.clientY - drag.y) / s; hover = null;
+    } else if (!drag) {
+      const t = near(e.offsetX * devicePixelRatio, e.offsetY * devicePixelRatio);
+      hover = t ? { text: `${t.naam} · ${gName(t.genre)}${t.niveau ? ' · ' + t.niveau : ''}${t.bpm ? ' · ' + t.bpm + ' BPM' : ''}`, sx: e.offsetX, sy: e.offsetY } : null;
+    }
+    draw();
+  };
+  c.onmouseleave = () => { hover = null; draw(); };
+  c.ondblclick = () => { view = { cx: 50, cy: 50, z: 1 }; draw(); };
+  addEventListener('resize', draw);
+  return { draw };
+}
+function bars(rows) {
+  const box = el('div');
+  for (const [label, p, col] of rows) {
+    const i = el('i'); i.style.width = Math.round(p * 100) + '%'; i.style.background = col;
+    box.append(el('div', { className: 'barrow' }, el('span', { textContent: label, title: label }), el('span', {}, i), el('span', { textContent: Math.round(p * 100) + '%' })));
+  }
+  if (!rows.length) box.append(el('span', { className: 'hint', textContent: '-' }));
+  return box;
+}
+const modelBars = t => [el('h3', { textContent: 'Model thinks' }), bars((t.model_genre || []).slice(0, 3).map(([c, p]) => [gName(c), p, famCol(c)])),
+                        el('h3', { textContent: 'Energy' }), bars((t.model_niveau || []).map(([n, p]) => [`${n} ${ENAME[n] || ''}`, p, ECOL[n] || '#999'])),
+                        el('h3', { textContent: 'Sounds most like' }), neighbours(t)];
+function neighbours(t) {
+  const ul = el('ul', { className: 'plain' });
+  for (const b of (t.buren || []).map(id => byId.get(id)).filter(Boolean)) {
+    const li = el('li', { onclick: () => view === 'explorer' ? exSelect(b) : play(b), title: 'click: ' + (view === 'explorer' ? 'select' : 'play') },
+      el('i', { className: 'gdot' }), el('b', { textContent: b.naam }), el('span', { textContent: `${b.genre}${b.niveau ? ' · ' + b.niveau : ''}` }));
+    li.firstChild.style.setProperty('--fam', famCol(b.genre)); ul.append(li);
+  }
+  return ul;
+}
+const modelTop = t => ({ genre: t.model_genre?.[0]?.[0] || '', niveau: [...(t.model_niveau || [])].sort((a, b) => b[1] - a[1])[0]?.[0] || '' });
+
+// ---- views ----
+let view = localStorage[LS + 'view'] || 'explorer';
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => { view = b.dataset.v; localStorage[LS + 'view'] = view; renderView(); });
+function renderView() {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  for (const v of ['explorer', 'trainer', 'inbox']) $('v-' + v).hidden = v !== view;
+  closeLabeler();
+  ({ explorer: renderExplorer, trainer: renderTrainer, inbox: renderInbox })[view]();
+}
+const needLib = (box, body) => { box.hidden = !!lib; box.textContent = libErr + ' Ask your Claude session to write the app data ("maak de app-data").'; body.hidden = !lib; return !!lib; };
+
+// ======== EXPLORER ========
+const ex = { sel: null, sort: 'naam', dir: 1, genres: new Set(), lvl: '', bmin: 0, bmax: 999, q: '', energy: false, own: false };
+const exMap = makeMap($('exMap'), {
+  pts: () => lib?.tracks || [], col: t => ex.energy ? ECOL[t.niveau] || '#666' : famCol(t.genre), dim: t => !exVisible(t),
+  focus: () => ex.sel, links: () => (ex.sel?.buren || []).map(id => byId.get(id)).filter(Boolean), click: t => exSelect(t),
+});
+function exVisible(t) {
+  return (!ex.genres.size || ex.genres.has(t.genre)) && (!ex.lvl || t.niveau === ex.lvl) && (!t.bpm || (t.bpm >= ex.bmin && t.bpm <= ex.bmax)) &&
+         (!ex.own || t.eigen) && (!ex.q || (t.naam + ' ' + t.pad).toLowerCase().includes(ex.q));
+}
+function exInitFilters() {
+  const bpms = (lib?.tracks || []).map(t => t.bpm).filter(Boolean), lo = Math.floor(Math.min(...bpms, 999)), hi = Math.ceil(Math.max(...bpms, 0));
+  for (const id of ['fbmin', 'fbmax']) Object.assign($(id), { min: lo, max: hi });
+  if (!$('fbmin').dataset.set) { $('fbmin').value = lo; $('fbmax').value = hi; }
+  ex.bmin = +$('fbmin').value; ex.bmax = +$('fbmax').value;
+  $('fgenres').innerHTML = '';
+  for (const c of Object.keys(G).sort(sortKey)) {
+    const b = el('button', { className: 'chip' + (ex.genres.has(c) ? ' on' : ''), textContent: c, title: G[c].pad });
+    b.style.setProperty('--fam', famCol(c));
+    b.onclick = () => { ex.genres.has(c) ? ex.genres.delete(c) : ex.genres.add(c); b.classList.toggle('on'); renderExplorer(); };
+    $('fgenres').append(b);
+  }
+  if (ex.sel) ex.sel = byPad.get(ex.sel.pad) || null;
+}
+$('fq').oninput = e => { ex.q = e.target.value.trim().toLowerCase(); renderExplorer(); };
+$('flvl').onchange = e => { ex.lvl = e.target.value; renderExplorer(); };
+for (const id of ['fbmin', 'fbmax']) $(id).oninput = () => { $('fbmin').dataset.set = 1; ex.bmin = +$('fbmin').value; ex.bmax = +$('fbmax').value; renderExplorer(); };
+$('fenergy').onchange = e => { ex.energy = e.target.checked; exMap.draw(); };
+$('fown').onchange = e => { ex.own = e.target.checked; renderExplorer(); };
+document.querySelectorAll('#exList th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; ex.dir = ex.sort === k ? -ex.dir : 1; ex.sort = k; renderExplorer(); });
+function renderExplorer() {
+  if (!needLib($('exEmpty'), $('exBody'))) return;
+  $('fbpm').textContent = `${ex.bmin}–${ex.bmax}`;
+  const k = ex.sort, vis = lib.tracks.filter(exVisible).sort((a, b) => ex.dir * (typeof a[k] === 'number' ? (a[k] || 0) - (b[k] || 0) : sortKey(a[k] || '', b[k] || '')));
+  const tb = $('exList').tBodies[0]; tb.innerHTML = '';
+  for (const t of vis.slice(0, 500)) {  // shortcut: list shows the first 500 visible, filter or sort to see the rest; virtual scrolling if that annoys
+    const g = el('i', { className: 'gdot' }); g.style.setProperty('--fam', famCol(t.genre));
+    const tr = el('tr', { className: t === ex.sel ? 'cur' : '', onclick: () => exSelect(t) },
+      el('td', {}, check(t)), el('td', { className: 'n', textContent: t.naam, title: t.pad }), el('td', {}, g, t.genre), el('td', { textContent: t.niveau || '' }),
+      el('td', { textContent: t.bpm || '' }), el('td', { textContent: t.duur ? fmt(t.duur * 60) : '' }),
+      el('td', {}, el('button', { textContent: '+', title: 'add to crate', onclick: e => { e.stopPropagation(); crateAdd(t); } })));
+    tb.append(tr);
+  }
+  $('exCount').textContent = `${vis.length} of ${lib.tracks.length} tracks visible${vis.length > 500 ? ' (list shows 500)' : ''}`;
+  exDetail(); renderCrate(); exMap.draw();
+}
+function exSelect(t) { ex.sel = t; play(t); renderExplorer(); }
+function exDetail() {
+  const box = $('exDetail'), t = ex.sel; box.innerHTML = '';
+  if (!t) { box.append('Click a dot or a row.'); return closeLabeler(); }
+  box.append(el('div', { className: 'name', textContent: t.naam }), el('div', { className: 'hint', textContent: t.pad }),
+    el('div', { textContent: `${gName(t.genre)} · ${lvName(t.genre, t.niveau)} · ${t.bpm || '?'} BPM · ${t.duur ? fmt(t.duur * 60) : '?'}${t.eigen ? ' · my own label' : ''}` }), check(t),
+    el('div', { className: 'filters' }, el('button', { textContent: '+ crate', onclick: () => crateAdd(t) })), ...modelBars(t));
+  openLabeler($('exLabel'), { t, bron: 'explorer', cur: { genre: t.genre, niveau: t.niveau }, sug: modelTop(t), onDone: () => renderExplorer() });
+}
+// crates: named set lists in localStorage, stored as paths
+let crates = JSON.parse(localStorage[LS + 'crates'] || '{"Set 1":[]}'), crate = localStorage[LS + 'crate'] || Object.keys(crates)[0], dragK = null;
+function saveCrates() { localStorage[LS + 'crates'] = JSON.stringify(crates); localStorage[LS + 'crate'] = crate; renderCrate(); }
+function crateAdd(t) { (crates[crate] ||= []).includes(t.pad) ? status('Already in ' + crate) : (crates[crate].push(t.pad), saveCrates()); }
+const crateTracks = () => (crates[crate] || []).map(p => byPad.get(p) || { pad: p, naam: split(p)[1], duur: 0 });
+function renderCrate() {
+  $('crSel').innerHTML = ''; for (const n of Object.keys(crates)) $('crSel').append(el('option', { value: n, textContent: n, selected: n === crate }));
+  const ul = $('crList'); ul.innerHTML = '';
+  crateTracks().forEach((t, k) => {
+    const li = el('li', { draggable: true, title: t.pad + ' (drag to reorder)' }, el('span', { textContent: k + 1 + '.' }), el('b', { textContent: t.naam, onclick: () => byPad.get(t.pad) && exSelect(t) }),
+      el('span', { textContent: `${t.bpm || ''} ${t.duur ? fmt(t.duur * 60) : ''}` }), el('button', { textContent: '✕', onclick: () => { crates[crate].splice(k, 1); saveCrates(); } }));
+    li.ondragstart = () => dragK = k; li.ondragover = e => e.preventDefault();
+    li.ondrop = () => { const a = crates[crate]; a.splice(k, 0, ...a.splice(dragK, 1)); saveCrates(); };
     ul.append(li);
   });
-  $('mapDate').textContent = kaart.gemaakt ? 'map from ' + kaart.gemaakt.replace('T', ' ').slice(0, 16) : '';
-  $('mapmode').textContent = 'kleur: ' + mapMode;
-  drawMap();
+  const ts = crateTracks(); $('crTotal').textContent = `${ts.length} tracks · ${fmt(ts.reduce((s, t) => s + (t.duur || 0) * 60, 0))} total`;
 }
-function mapScale(c) { return Math.min(c.width, c.height) / 100 * view.z * 0.94; }
-const toScreen = (c, x, y) => { const s = mapScale(c); return [(x - view.cx) * s + c.width / 2, (y - view.cy) * s + c.height / 2]; };
-function drawMap() {
-  const c = $('map'), w = Math.round(c.clientWidth * devicePixelRatio);
-  if (!kaart || !w) return;
-  const h = Math.round(c.clientHeight * devicePixelRatio); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  const g = c.getContext('2d'), d = devicePixelRatio, r = Math.max(1.8, 1.4 * Math.sqrt(view.z)) * d, focus = mapFocus();
-  g.clearRect(0, 0, c.width, c.height);
-  const dot = (p, col) => { const [x, y] = toScreen(c, p[0], p[1]); g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-  if (mapMode === 'genre') kaart.bibliotheek.forEach(p => dot(p, famCol(p[2])));
-  else {  // energy: the focus genre in low/mid/peak colours, everything else faded
-    kaart.bibliotheek.forEach(p => p[2] !== focus && dot(p, '#333'));
-    kaart.bibliotheek.forEach(p => p[2] === focus && dot(p, ECOL[p[3]] || '#999'));
+$('crSel').onchange = e => { crate = e.target.value; saveCrates(); };
+$('crNew').onclick = () => { let n = 'Set ' + (Object.keys(crates).length + 1); while (crates[n]) n += '+'; crates[n] = []; crate = n; saveCrates(); };
+$('crDel').onclick = () => { if (Object.keys(crates).length < 2) return status('Keep at least one crate.'); delete crates[crate]; crate = Object.keys(crates)[0]; saveCrates(); };
+async function saveFile(name, text, type) {
+  const blob = new Blob([text], { type });
+  if (window.showSaveFilePicker) {
+    try { const h = await showSaveFilePicker({ suggestedName: name, startIn: root || 'music' }); const w = await h.createWritable(); await w.write(blob); await w.close(); return status('Saved ' + h.name); }
+    catch (e) { if (e.name === 'AbortError') return; }
   }
-  const ring = (x, y, rad, col, lw) => { g.strokeStyle = col; g.lineWidth = lw * d; g.beginPath(); g.arc(x, y, rad, 0, 7); g.stroke(); };
-  const open = new Set(tracks.filter(t => !isDone(t)).map(t => t.code));
-  for (const [code, p] of Object.entries(kaart.luister || {})) if (code !== tracks[i]?.code && open.has(code)) ring(...toScreen(c, p.x, p.y), 3.5 * d, '#fff', 1);
-  const m = mapTrack();
-  if (m) {
-    const [x, y] = toScreen(c, m.x, m.y);
-    if (hl?.j >= 0) {
-      const [hx, hy] = toScreen(c, kaart.bibliotheek[hl.j][0], kaart.bibliotheek[hl.j][1]);
-      g.strokeStyle = '#ffd166'; g.lineWidth = d; g.beginPath(); g.moveTo(x, y); g.lineTo(hx, hy); g.stroke();
-      ring(hx, hy, 7 * d, '#ffd166', 2);
-    }
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 6 * d, 0, 7); g.fill();
-    ring(x, y, 11 * d, '#4fc3f7', 2.5);
-  }
-  if (hover) {
-    const tip = $('tip'); tip.hidden = false; tip.textContent = hover.text;
-    tip.style.left = Math.min(hover.sx + 12, c.clientWidth - tip.offsetWidth - 4) + 'px'; tip.style.top = hover.sy + 12 + 'px';
-  } else $('tip').hidden = true;
+  el('a', { href: URL.createObjectURL(blob), download: name }).click();
 }
-function nearest(c, sx, sy) {  // closest point within 8 px of the mouse
-  let best = null, bd = (8 * devicePixelRatio) ** 2;
-  const test = (x, y, text) => { const [px, py] = toScreen(c, x, y), dd = (px - sx) ** 2 + (py - sy) ** 2; if (dd < bd) { bd = dd; best = text; } };
-  kaart.bibliotheek.forEach(p => test(p[0], p[1], `${p[4]} · ${gName(p[2])} · ${lvlName(p[2], p[3])}`));
-  for (const [code, p] of Object.entries(kaart.luister || {})) test(p.x, p.y, `${code} (in _Luisteren)`);
-  return best;
+$('crM3u').onclick = () => saveFile(crate + '.m3u8', '#EXTM3U\r\n' + crateTracks().map(t => `#EXTINF:${Math.round((t.duur || 0) * 60)},${t.naam}\r\n${t.pad.replaceAll('/', '\\')}`).join('\r\n') + '\r\n', 'audio/x-mpegurl');
+$('crCsv').onclick = () => saveFile(crate + '.csv', '\uFEFF' + 'nr;naam;pad;genre;niveau;bpm;duur\r\n' +
+  csvLines(['nr', 'naam', 'pad', 'genre', 'niveau', 'bpm', 'duur'], crateTracks().map((t, k) => ({ ...t, nr: k + 1, duur: t.duur ? fmt(t.duur * 60) : '' }))), 'text/csv');
+
+// ======== TRAINER ========
+const shuffle = a => { for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
+// Active-learning round: 20 most uncertain (spread over the levels), 10 from other genres the model links to this one, 10 random.
+function buildRound(tracks, code, niveaus, taken, size = { doubt: 20, other: 10, random: 10 }) {
+  const pool = tracks.filter(t => !t.eigen && !taken(t.pad)), own = pool.filter(t => t.genre === code), used = new Set(), out = [];
+  const add = (t, group) => { used.add(t); out.push({ t, group }); };
+  const qs = (niveaus.length ? niveaus.map(s => s[0]) : [null]).map(l => own.filter(t => l == null || t.niveau === l).sort((a, b) => (b.twijfel || 0) - (a.twijfel || 0)));
+  for (let k = 0; used.size < size.doubt && qs.some(q => q.length); k++) { const t = qs[k % qs.length].shift(); if (t) add(t, 'energy doubt'); }
+  const p = t => (t.model_genre || []).find(([c]) => c === code)?.[1] || 0, top2 = t => (t.model_genre || []).slice(0, 2).some(([c]) => c === code);
+  pool.filter(t => t.genre !== code && (top2(t) || p(t) >= 0.2)).sort((a, b) => p(b) - p(a)).slice(0, size.other).forEach(t => add(t, 'might belong here'));
+  shuffle(own.filter(t => !used.has(t))).slice(0, size.random).forEach(t => add(t, 'random'));
+  return shuffle(out);
 }
-$('map').onwheel = e => {
-  e.preventDefault();
-  const c = e.target, s0 = mapScale(c), mx = e.offsetX * devicePixelRatio, my = e.offsetY * devicePixelRatio;
-  const x = (mx - c.width / 2) / s0 + view.cx, y = (my - c.height / 2) / s0 + view.cy;  // data point under the mouse stays put
-  view.z = Math.min(40, Math.max(0.5, view.z * (e.deltaY < 0 ? 1.25 : 0.8)));
-  const s1 = mapScale(c); view.cx = x - (mx - c.width / 2) / s1; view.cy = y - (my - c.height / 2) / s1;
-  drawMap();
-};
-$('map').onmousedown = e => { dragFrom = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; e.target.classList.add('drag'); };
-addEventListener('mouseup', () => { dragFrom = null; $('map').classList.remove('drag'); });
-$('map').onmousemove = e => {
-  const c = e.target;
-  if (dragFrom) {
-    const s = mapScale(c) / devicePixelRatio;
-    view.cx = dragFrom.cx - (e.clientX - dragFrom.x) / s; view.cy = dragFrom.cy - (e.clientY - dragFrom.y) / s; hover = null;
-  } else {
-    const text = nearest(c, e.offsetX * devicePixelRatio, e.offsetY * devicePixelRatio);
-    hover = text ? { text, sx: e.offsetX, sy: e.offsetY } : null;
+{ // self-check: group sizes, levels spread, no own labels
+  const ts = [...Array(30)].map((_, k) => ({ pad: 'a' + k, genre: '03', niveau: String(k % 3 + 1), twijfel: k / 30, eigen: k < 2 }))
+    .concat([...Array(15)].map((_, k) => ({ pad: 'b' + k, genre: '06', model_genre: [['06', .6], ['03', .3]] })));
+  const r = buildRound(ts, '03', ['1 a', '2 b', '3 c'], () => false), n = g => r.filter(x => x.group === g).length;
+  const lv = l => r.filter(x => x.group === 'energy doubt' && x.t.niveau === l).length;
+  console.assert(n('energy doubt') === 20 && n('might belong here') === 10 && n('random') === 8 && !r.some(x => x.t.eigen) && lv('1') >= 6 && lv('3') >= 6, 'buildRound failed');
+}
+const tr = { code: null, round: null, k: 0, res: [] };
+const trMap = makeMap($('trMap'), {
+  pts: () => lib?.tracks || [], col: t => famCol(t.genre), focus: () => tr.round?.[tr.k]?.t,
+  links: () => (tr.round?.[tr.k]?.t.buren || []).map(id => byId.get(id)).filter(Boolean), click: t => play(t), follow: true,
+});
+$('trBack').onclick = () => { tr.round = null; renderTrainer(); };
+function renderTrainer() {
+  const ok = needLib($('trEmpty'), $('trCards'));
+  $('trRound').hidden = $('trSum').hidden = true;
+  if (!ok) return;
+  if (tr.round) return tr.k < tr.round.length ? trShow() : trSummary();
+  $('trCards').hidden = false; $('trCards').innerHTML = '';
+  for (const c of Object.keys(G).sort(sortKey)) {
+    const ts = lib.tracks.filter(t => t.genre === c), own = ts.filter(t => t.eigen).length, tw = ts.reduce((s, t) => s + (t.twijfel || 0), 0) / (ts.length || 1);
+    const bar = el('div', { className: 'prog' }, el('i')); bar.firstChild.style.width = (ts.length ? own / ts.length * 100 : 0) + '%';
+    const b = el('button', { className: 'card', onclick: () => trStart(c) }, el('b', { textContent: G[c].pad }),
+      `${ts.length} tracks · ${own} labeled by me`, bar, el('span', { className: 'hint', textContent: `average doubt ${Math.round(tw * 100)}%` }));
+    b.style.setProperty('--fam', famCol(c)); $('trCards').append(b);
   }
-  drawMap();
-};
-$('map').onmouseleave = () => { hover = null; drawMap(); };
-$('map').ondblclick = () => { view = { cx: 50, cy: 50, z: 1 }; drawMap(); };
-$('mapmode').onclick = () => { mapMode = mapMode === 'genre' ? 'energie' : 'genre'; mapShow(); };
-addEventListener('resize', drawMap);
-function renderList() {
-  const ul = $('list'); ul.innerHTML = '';
-  const head = txt => { const li = document.createElement('li'); li.className = 'head'; li.textContent = txt; ul.append(li); };
-  const row = j => {
-    const t = tracks[j], a = answers.get(t.path), li = document.createElement('li');
-    li.className = (a ? { X: 'x', V: 'v' }[a.genre] || 'ok' : 'open') + (j === i ? ' cur' : '');
-    li.title = t.path + (a ? `  →  ${a.genre}${a.energie ? ' / ' + a.energie : ''}` : '');
-    const dot = document.createElement('i'), b = document.createElement('b'), s = document.createElement('span');
-    dot.className = 'dot'; b.textContent = t.code || '·'; s.textContent = t.name.replace(/^[A-Z]{1,3}\d+\s*/i, '').replace(AUDIO, '');
-    li.append(dot, b, s); li.onclick = () => visit(j); ul.append(li);
-  };
-  const idx = tracks.map((t, j) => j), open = idx.filter(j => !isDone(tracks[j])), done = idx.filter(j => isDone(tracks[j]));
-  if (!tracks.length) return;
-  head(`Open · ${open.length}`); open.forEach(row);
-  if (done.length) { head(`Done · ${done.length}`); done.forEach(row); }
-  ul.querySelector('.cur')?.scrollIntoView({ block: 'nearest' });
+}
+function trStart(c) {
+  const round = buildRound(lib.tracks, c, G[c].niveaus, p => !!marks[p]);
+  if (!round.length) return status(`Nothing left to train in ${G[c].pad}: all labeled or marked.`);
+  Object.assign(tr, { code: c, round, k: 0, res: [] }); renderTrainer();
+}
+function trShow() {
+  $('trCards').hidden = true; $('trRound').hidden = false;
+  const { t, group } = tr.round[tr.k], mt = modelTop(t);
+  $('trTitle').textContent = G[tr.code].pad; $('trProg').textContent = `${tr.k + 1} / ${tr.round.length}`; $('trGroup').textContent = group;
+  $('trName').textContent = t.naam; $('trPad').textContent = `${t.pad} · ${t.bpm || '?'} BPM · doubt ${Math.round((t.twijfel || 0) * 100)}%`;
+  $('trNowG').textContent = gName(t.genre); $('trNowE').textContent = lvName(t.genre, t.niveau);
+  $('trModG').textContent = gName(mt.genre); $('trModE').textContent = lvName(mt.genre, mt.niveau);
+  $('trBars').innerHTML = ''; $('trBars').append(...modelBars(t));
+  openLabeler($('trLabel'), { t, bron: 'trainer', cur: { genre: t.genre, niveau: t.niveau }, sug: mt, big: tr.code,
+    onDone: m => { tr.res.push({ t, m }); tr.k++; renderTrainer(); }, skip: () => { tr.k++; renderTrainer(); } });
+  if (loadedPad !== t.pad) play(t);
+  trMap.draw();
+}
+function trSummary() {
+  const n = f => tr.res.filter(f).length, box = $('trSum'); box.hidden = false; box.innerHTML = '';
+  box.append(el('div', { className: 'name', textContent: `Round ${G[tr.code].pad} done` }),
+    el('p', { textContent: `${n(r => r.m && r.m.genre === r.m.was.genre && r.m.niveau === r.m.was.niveau)} kept · ${n(r => r.m && r.m.genre === r.m.was.genre && r.m.niveau !== r.m.was.niveau)} moved level · ${n(r => r.m && r.m.genre !== r.m.was.genre)} moved genre · ${tr.round.length - n(r => r.m)} skipped / X` }),
+    el('p', { className: 'hint', textContent: 'Nothing has moved yet: press "Verplaats" in the orange bar to apply the marks.' }),
+    el('button', { textContent: '← genres', onclick: () => { tr.round = null; renderTrainer(); } }));
 }
 
-function commit(g, e) {
-  const t = tracks[i];
-  if (!t) return;
-  if (!g) { status('No genre yet: pick one.'); return openSearch(); }
-  if (flat(g)) e = '';
-  if (needsE(g) && !en(e)) { cur = { genre: g, energie: '' }; render(); return status(`Pick an energy (1/2/3) for ${g}, then Enter.`); }
-  answers.set(t.path, { code: t.code, bestand: t.path, genre: g, energie: en(e), opmerking: $('note').value.trim(), tijd: new Date().toLocaleString('sv-SE') });
-  save(); visit(nextOpen(i));
+// ======== INBOX ========
+const ib = { sel: null };
+const ibMap = makeMap($('ibMap'), {
+  pts: () => lib?.tracks || [], col: t => famCol(t.genre), focus: () => ib.sel?.x != null ? ib.sel : null,
+  links: () => (ib.sel?.buren || []).map(id => byId.get(id)).filter(Boolean), click: t => play(t), follow: true,
+});
+const ibSorted = () => [...(inbox?.tracks || [])].sort((a, b) => (a.voorstel?.zeker ?? 0) - (b.voorstel?.zeker ?? 0));
+const sugOf = t => ({ genre: t.voorstel?.genre || '', niveau: t.voorstel?.niveau || '' });
+function renderInbox() {
+  const box = $('ibEmpty'), list = ibSorted();
+  box.hidden = !!list.length; $('ibBody').hidden = !list.length;
+  box.textContent = !inbox ? inboxErr + ' Your Claude session writes it after analysing 00 Inbox.' : 'The inbox is empty. 🎉';
+  if (!list.length) return;
+  if (ib.sel) ib.sel = byPad.get(ib.sel.pad) || null;
+  ib.sel ||= list.find(t => !marks[t.pad]) || list[0];
+  const tb = $('ibList').tBodies[0]; tb.innerHTML = '';
+  for (const t of list) {
+    const s = sugOf(t), z = t.voorstel?.zeker || 0, bar = el('span', { className: 'sure' }, el('i'));
+    bar.firstChild.style.width = Math.round(z * 100) + '%'; bar.firstChild.style.background = z >= .8 ? 'var(--ok)' : z >= .5 ? 'var(--warn)' : 'var(--bad)';
+    tb.append(el('tr', { className: t === ib.sel ? 'cur' : '', onclick: () => { ib.sel = t; play(t); renderInbox(); } },
+      el('td', {}, check(t)), el('td', { className: 'n', title: t.pad }, ...(t.dubbel_van ? [el('span', { className: 'badge', textContent: 'duplicate' }), ' '] : []), t.naam),
+      el('td', { textContent: s.genre ? s.genre + (s.niveau ? ' · ' + s.niveau : '') : '?' }), el('td', { title: Math.round(z * 100) + '%' }, bar)));
+  }
+  const t = ib.sel, s = sugOf(t), d = $('ibDetail'); d.innerHTML = '';
+  d.append(el('div', { className: 'name', textContent: t.naam }), el('div', { className: 'hint', textContent: `${t.pad} · ${t.bpm || '?'} BPM · ${t.duur ? fmt(t.duur * 60) : '?'}` }),
+    el('div', { textContent: `suggestion: ${gName(s.genre)}${s.niveau ? ' · ' + lvName(s.genre, s.niveau) : ''} · ${Math.round((t.voorstel?.zeker || 0) * 100)}% sure` }));
+  const nn = t.voorstel?.bestandsnaam;
+  if (nn && nn !== split(t.pad)[1].replace(/\.[^.]+$/, '')) d.append(el('div', { className: 'hint', textContent: `will be renamed to: ${nn}` }));
+  if (t.dubbel_van) d.append(el('div', { className: 'filters' }, el('span', { className: 'badge', textContent: 'duplicate' }), el('span', { textContent: 'of ' + t.dubbel_van + ' (DEL suggested)' }),
+    el('button', { textContent: '▶ play that one', onclick: () => play(byPad.get(t.dubbel_van) || { pad: t.dubbel_van, naam: split(t.dubbel_van)[1] }) })));
+  $('ibBars').innerHTML = ''; $('ibBars').append(...modelBars(t));
+  openLabeler($('ibLabel'), { t, bron: 'inbox', cur: s, sug: s, dupe: !!t.dubbel_van, onDone: () => ibNext(), skip: () => ibNext(true) });
+  ibMap.draw();
 }
-function setE(n) {
-  if (flat(cur.genre)) return status(`${cur.genre} has no energy folders.`);
-  cur.energie = n; render();
+function ibNext(any) {
+  const list = ibSorted(), k = list.indexOf(ib.sel), rest = [...list.slice(k + 1), ...list.slice(0, k)];
+  const n = rest.find(t => any || !marks[t.pad]);
+  if (n) { ib.sel = n; play(n); }
+  renderInbox();
 }
 
-// ---- audio + coloured waveform ----
+// ---- player: one bar for all views, coloured waveform (Web Audio) ----
 const audio = new Audio(), wcache = new Map(), pos = new Map();
-let wave = null, baked = null, actx, url, token = 0, loadedPath = null, hoverX = null, skimT = null;
-const keepPos = () => { if (loadedPath && audio.duration) pos.set(loadedPath, audio.currentTime); };
-async function load(t) {
+let wave = null, baked = null, actx, url, token = 0, loadedPad = null, hoverX = null, skimT = null;
+const keepPos = () => { if (loadedPad && audio.duration) pos.set(loadedPad, audio.currentTime); };
+async function play(t) {
   const my = ++token; stopSkim(); keepPos();
-  loadedPath = t.path; wave = null; baked = null; draw();
-  const file = await t.h.getFile();
+  loadedPad = t.pad; wave = null; baked = null; $('ptitle').textContent = t.naam; $('ptitle').title = t.pad; draw();
+  let file;
+  try { file = await (await fileAt(t.pad)).getFile(); } catch { return my === token && status('File not found (moved?): ' + t.pad + '. Refresh.', true); }
   if (my !== token) return;
   if (url) URL.revokeObjectURL(url);
   audio.src = url = URL.createObjectURL(file);
-  const wp = getWave(t, file);
+  const wp = getWave(t.pad, file);
   audio.onloadedmetadata = async () => {
-    let start = pos.get(t.path);  // back on a track: continue where you were
+    let start = pos.get(t.pad);  // back on a track: continue where you were
     if (start == null) { const w = await Promise.race([wp, new Promise(r => setTimeout(r, 1500))]); start = (w ? findDrop(w.peak) : 0.3) * audio.duration; }
     if (my !== token) return;
     audio.currentTime = start; audio.play().catch(() => {});
   };
-  audio.onerror = () => status('Browser cannot play this file (AIFF is not supported in Chrome): ' + t.name, true);
+  audio.onerror = () => status('Browser cannot play this file (AIFF is not supported in Chrome): ' + t.naam, true);
   const w = await wp;
-  if (my !== token) return;
-  wave = w; draw();
-  const nx = tracks[nextOpen(i)];
-  if (nx && nx !== t) getWave(nx);  // prefetch so the next track's waveform is ready
+  if (my === token) { wave = w; draw(); }
 }
-function getWave(t, file) {
-  if (!wcache.has(t.path)) wcache.set(t.path, (async () => {
-    try { actx ??= new AudioContext(); return await analyse(await actx.decodeAudioData(await (file || await t.h.getFile()).arrayBuffer())); }
+function getWave(pad, file) {
+  if (!wcache.has(pad)) wcache.set(pad, (async () => {
+    try { actx ??= new AudioContext(); return await analyse(await actx.decodeAudioData(await file.arrayBuffer())); }
     catch { return null; }  // format Chrome cannot decode: no waveform, playback may still work
   })());
-  return wcache.get(t.path);
+  return wcache.get(pad);
 }
 const N = 1200;
 function bins(d, rms) {
@@ -639,51 +897,46 @@ function findDrop(p) {
   const p = new Float32Array(100).map((_, k) => k < 40 ? 0.2 : 1);
   console.assert(findDrop(p) === 0.4 && findDrop(new Float32Array(100).fill(0.1)) === 0.3, 'findDrop failed');
 }
-const fmt = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
 function bake(w, h) {  // draw the full waveform once; each frame copies it (dimmed, then bright up to the playhead)
-  const c = document.createElement('canvas'), g = c.getContext('2d');
-  c.width = w; c.height = h;
+  const c = el('canvas', { width: w, height: h }), g = c.getContext('2d');
   for (let x = 0; x < w; x++) {
     const k = Math.floor(x / w * N), v = Math.max(1, wave.peak[k] * h * 0.95);
-    g.fillStyle = wave.col ? wave.col[k] : '#4fc3f7';
-    g.fillRect(x, (h - v) / 2, 1, v);
+    g.fillStyle = wave.col ? wave.col[k] : '#4fc3f7'; g.fillRect(x, (h - v) / 2, 1, v);
   }
   return c;
 }
 function draw() {
   const c = $('wave'), w = Math.round(c.clientWidth * devicePixelRatio), h = Math.round(c.clientHeight * devicePixelRatio), g = c.getContext('2d');
-  if (!w || !h) return;  // canvas hidden (no track shown)
+  if (!w || !h) return;
   if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   g.clearRect(0, 0, w, h);
   const p = audio.duration ? audio.currentTime / audio.duration : 0, px = Math.round(p * w);
   if (wave && (!baked || baked.width !== w || baked.height !== h)) baked = bake(w, h);
-  if (wave) {
-    g.globalAlpha = 0.35; g.drawImage(baked, 0, 0);
-    g.globalAlpha = 1; if (px > 0) g.drawImage(baked, 0, 0, px, h, 0, 0, px, h);
-  } else { g.fillStyle = '#333'; g.fillRect(0, h / 2, w, 1); }
+  if (wave) { g.globalAlpha = 0.35; g.drawImage(baked, 0, 0); g.globalAlpha = 1; if (px > 0) g.drawImage(baked, 0, 0, px, h, 0, 0, px, h); }
+  else { g.fillStyle = '#333'; g.fillRect(0, h / 2, w, 1); }
   g.fillStyle = 'rgba(255,255,255,.12)';
   for (const q of [0.25, 0.5, 0.75]) g.fillRect(Math.round(q * w), 0, 1, h);
   g.fillStyle = '#fff'; g.fillRect(px - 1, 0, 2, h);
   if (hoverX != null && audio.duration) {
-    const hx = hoverX * w;
+    const hx = hoverX * w, txt = fmt(hoverX * audio.duration);
     g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(hx, 0, 1, h);
     g.font = `${13 * devicePixelRatio}px system-ui`; g.fillStyle = '#fff';
-    const txt = fmt(hoverX * audio.duration), tw = g.measureText(txt).width;
-    g.fillText(txt, Math.min(hx + 6, w - tw - 4), 16 * devicePixelRatio);
+    g.fillText(txt, Math.min(hx + 6, w - g.measureText(txt).width - 4), 16 * devicePixelRatio);
   }
-  $('time').textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration)}${skimT ? '   · skimming (K stops)' : ''}`;
+  $('time').textContent = `${fmt(audio.currentTime)} / ${fmt(audio.duration)}${skimT ? ' · skimming (K stops)' : ''}`;
+  $('pplay').textContent = audio.paused ? '▶' : '❚❚';
 }
 let ticking = false;  // one animation loop, however often 'play' fires
 const tick = () => { draw(); ticking = !audio.paused; if (ticking) requestAnimationFrame(tick); };
 audio.onplay = () => { if (!ticking) tick(); }; audio.onpause = audio.onseeked = draw;
 addEventListener('resize', draw);
+$('pplay').onclick = () => audio.src && (audio.paused ? audio.play() : audio.pause());
 $('wave').onclick = e => { stopSkim(); if (audio.duration) audio.currentTime = e.offsetX / e.target.clientWidth * audio.duration; };
 $('wave').onmousemove = e => { hoverX = e.offsetX / e.target.clientWidth; draw(); };
 $('wave').onmouseleave = () => { hoverX = null; draw(); };
 const seek = s => { stopSkim(); if (audio.duration) audio.currentTime = Math.max(0, Math.min(audio.duration - 0.5, s)); };
-// Skim: 8 s at 20, 40, 60 and 80% of the track.
 function stopSkim() { clearTimeout(skimT); skimT = null; }
-function skim() {
+function skim() {  // 8 s at 20, 40, 60 and 80% of the track
   if (skimT) { stopSkim(); return draw(); }
   if (!audio.duration) return;
   let k = 0;
@@ -695,69 +948,108 @@ function skim() {
   step();
 }
 
-// ---- genre search ----
-function matches(q) {
-  q = q.trim().toLowerCase();
-  if (!q) return genres;
-  const score = g => {
-    const l = g.toLowerCase(), code = l.split(' ')[0], last = l.split('/').pop().replace(/^\d+[a-z]?\s+/, '');
-    if (code === q || code === ALIASES[q] || last.startsWith(q)) return 0;   // "03", "07b", "dnb", "feest", "meez", "remix"
-    if (l.split(/[\s/]+/).some(w => w.startsWith(q))) return 1;
-    return l.includes(q) ? 2 : 9;
-  };
-  return genres.map(g => [score(g), g]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-}
-function openSearch() { $('search').hidden = false; $('q').value = ''; filter(); $('q').focus(); }
-function closeSearch() { $('search').hidden = true; $('q').blur(); }
-function filter() {
-  shown = matches($('q').value); sel = 0;
-  $('opts').innerHTML = '';
-  shown.forEach(g => { const li = document.createElement('li'); li.textContent = g; li.onmousedown = () => pick(g); $('opts').append(li); });
-  mark();
-}
-function mark() { [...$('opts').children].forEach((li, j) => { li.className = j === sel ? 'sel' : ''; if (j === sel) li.scrollIntoView({ block: 'nearest' }); }); }
-function pick(g) {
-  if (g) { if (g !== cur.genre && (flat(g) || needsE(g) && !energyNames[g][cur.energie])) cur.energie = ''; cur.genre = g; render(); }
-  closeSearch();
-}
-$('q').oninput = filter;
-$('q').onkeydown = e => {
-  if (e.key === 'ArrowDown') sel = Math.min(sel + 1, shown.length - 1);
-  else if (e.key === 'ArrowUp') sel = Math.max(sel - 1, 0);
-  else if (e.key === 'Enter') return pick(shown[sel] ?? $('q').value.trim());  // free text only when nothing matches
-  else if (e.key === 'Escape') return closeSearch();
-  else return;
-  e.preventDefault(); mark();
-};
-$('q').onblur = () => setTimeout(closeSearch, 100);
-$('note').onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); $('note').blur(); } };
-
 // ---- keyboard ----
+const eGenre = () => drill?.genre || L.big || L.cur?.genre;  // 1/2/3 apply to the open genre, else the round's, else the current one
 addEventListener('keydown', e => {
-  if (e.key === 'F5' && !e.ctrlKey) { e.preventDefault(); return refresh(); }  // also from the note field; Ctrl+F5 still reloads
-  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === 'F5' && !e.ctrlKey) { e.preventDefault(); return load(); }  // Ctrl+F5 still reloads the page
+  if (/INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (k === 'r') { e.preventDefault(); return refresh(); }
-  if (k === '?') return $('keys').hidden = !$('keys').hidden;
-  if (!tracks.length) return;
-  const t = !!tracks[i];  // false on the "nothing open" screen
   const act = {
-    ' ': () => t && (audio.paused ? audio.play() : audio.pause()),
+    r: load, '?': () => $('keys').hidden = !$('keys').hidden,
+    ' ': () => audio.src && (audio.paused ? audio.play() : audio.pause()),
     ArrowLeft: () => seek(audio.currentTime - 10), ArrowRight: () => seek(audio.currentTime + 10),
     ArrowUp: () => seek(audio.currentTime + audio.duration / 4), ArrowDown: () => seek(audio.currentTime - audio.duration / 4),
     k: skim,
-    Enter: () => commit(cur.genre, cur.energie),
-    m: () => meta.model_genre ? commit(meta.model_genre, meta.model_energie) : status('No model suggestion for this track.'),
-    g: () => t && openSearch(), '/': () => t && openSearch(), Escape: closePanel,
-    1: () => setE('1'), 2: () => setE('2'), 3: () => setE('3'),
-    n: () => t && $('note').focus(),
-    x: () => commit('X', ''),  // not sure: Claude Desktop leaves these for later
-    v: () => commit('V', ''),  // verwijderen: processing sets it aside in '_Verwijderen (mag weg)', never deletes
-    Backspace: back,
-    s: () => { if (!t) return; const n = nextOpen(i); n === i ? status('This is the only open track.') : visit(n); },
+    ...(L && {
+      Enter: () => decide(L.cur?.genre, L.cur?.niveau), m: () => decide(L.sug?.genre, L.sug?.niveau, true),
+      1: () => decide(eGenre(), '1'), 2: () => decide(eGenre(), '2'), 3: () => decide(eGenre(), '3'),
+      x: () => decide('X', ''), v: () => decide('DEL', ''), Delete: () => decide('DEL', ''),
+      g: openSearch, '/': openSearch, Escape: () => { drill = null; renderLabeler(); }, s: () => L.skip?.(),
+    }),
   }[k];
   if (act) { e.preventDefault(); act(); }
 });
+
+// ---- start: reopen the remembered root, silently if Chrome still has permission, else via one click ----
+(async () => {
+  if (TEST) return selftest();
+  renderView();
+  const h = await recall('root');
+  if (!h) return;
+  if (await h.queryPermission({ mode: 'readwrite' }).catch(() => '') === 'granted') return useRoot(h);
+  $('reopen').textContent = 'Reopen ' + h.name; $('reopen').hidden = false;
+  $('reopen').onclick = async () => { if (await h.requestPermission({ mode: 'readwrite' }) === 'granted') useRoot(h); };
+})();
+
+// ---- self-test (?selftest): move + rename + collision + undo on a throwaway library in the browser's private storage (OPFS),
+// never on a real folder. ?demo then loads examples/*.json there with generated tones, to click through the views. Needs http://, not file://.
+function wav(sec = 20, f = 110) {  // a tone that swells, so the waveform and drop finder have something to show
+  const sr = 8000, n = sr * sec, b = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => [...t].forEach((c, k) => b.setUint8(o + k, c.charCodeAt(0)));
+  s(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+  b.setUint32(24, sr, true); b.setUint32(28, sr * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); s(36, 'data'); b.setUint32(40, n * 2, true);
+  for (let k = 0; k < n; k++) b.setInt16(44 + k * 2, Math.sin(k * f * 2 * Math.PI / sr) * 9000 * (k < n * .4 ? .3 : 1), true);
+  return b.buffer;
+}
+async function put(p, data) { const [d, n] = split(p), w = await (await (await dirAt(d, true)).getFileHandle(n, { create: true })).createWritable(); await w.write(data); await w.close(); }
+async function selftest() {
+  const fails = [], ok = (c, m) => { console.assert(c, m); if (!c) fails.push(m); };
+  const opfs = await navigator.storage.getDirectory(), realMove = FileSystemFileHandle.prototype.move;
+  const has = async p => { try { await fileAt(p); return true; } catch { return false; } };
+  for (const viaCopy of [false, true]) {
+    const tag = viaCopy ? '[copy] ' : '[move] ';
+    await opfs.removeEntry('selftest', { recursive: true }).catch(() => {});
+    root = await opfs.getDirectoryHandle('selftest', { create: true });
+    FileSystemFileHandle.prototype.move = viaCopy ? undefined : realMove;
+    const genres = { '03': { pad: '03 Techno', niveaus: ['1 Warm-up', '2 Driving', '3 Piek & Hard'] }, '12': { pad: '12 Reggae & Dub', niveaus: [] } };
+    await put(LIBJ, JSON.stringify({ gemaakt: '2000-01-01T00:00:00', genres, tracks: [
+      { id: 1, pad: '03 Techno/2 Driving/A - One.mp3', naam: 'A - One', genre: '03', niveau: '2', x: 10, y: 10 },
+      { id: 2, pad: '03 Techno/1 Warm-up/B - Two.mp3', naam: 'B - Two', genre: '03', niveau: '1', x: 20, y: 20 }] }));
+    await put(INBJ, JSON.stringify({ gemaakt: '2000-01-01T00:00:00', tracks: [
+      { id: 'i1', pad: '00 Inbox/01 c.mp3', naam: '01 c', x: 30, y: 30, voorstel: { genre: '12', niveau: '', zeker: .9, bestandsnaam: 'C - Three' } }] }));
+    await put('03 Techno/2 Driving/A - One.mp3', 'aaa'); await put('03 Techno/1 Warm-up/B - Two.mp3', 'bb');
+    await put('00 Inbox/01 c.mp3', 'cccc'); await put('03 Techno/3 Piek & Hard/A - One.mp3', 'other'); await put('12 Reggae & Dub/C - Three.mp3', 'other');
+    await put(LOGF, '\uFEFFrun;tijd;oud pad;nieuw pad;reden\r\nsorter-1;2000-01-01;x.mp3;y.mp3;sorter');  // old row, no final newline
+    await put(MENSF, '\uFEFFpad;bron;datum\r\n03 Techno/1 Warm-up/B - Two.mp3;oud;2000-01-01\r\n');
+    await load();
+    ok(lib.tracks.length === 2 && inbox.tracks.length === 1, tag + 'load');
+    marks = {
+      '03 Techno/2 Driving/A - One.mp3': { genre: '03', niveau: '3', bron: 'trainer', m: false },
+      '03 Techno/1 Warm-up/B - Two.mp3': { genre: '03', niveau: '1', bron: 'explorer', m: false },
+      '00 Inbox/01 c.mp3': { genre: '12', niveau: '', bron: 'inbox', m: true, naam: 'C - Three' },
+      'missing.mp3': { genre: '03', niveau: '1', bron: 'explorer' },
+    };
+    const sum = await applyMarks();
+    ok(sum.moved === 2 && sum.confirmed === 1 && sum.skipped.length === 1, tag + 'summary ' + JSON.stringify(sum));
+    ok(await has('03 Techno/3 Piek & Hard/A - One (2).mp3') && !await has('03 Techno/2 Driving/A - One.mp3'), tag + 'collision (2)');
+    ok(await readText('03 Techno/3 Piek & Hard/A - One (2).mp3') === 'aaa', tag + 'content kept');
+    ok(await has('12 Reggae & Dub/C - Three (2).mp3') && !await has('00 Inbox/01 c.mp3'), tag + 'inbox rename + collision');
+    const log = parseCSV(await readText(LOGF)), app = log.filter(r => r.run.startsWith('app-'));
+    ok(log[0].run === 'sorter-1' && app.length === 2 && app.some(r => r['nieuw pad'] === '12 Reggae & Dub/C - Three (2).mp3' && /hernoemd/.test(r.reden) && /\(M\)/.test(r.reden)), tag + 'log');
+    const mens = parseCSV(await readText(MENSF));
+    ok(mens.length === 3 && mens.some(r => r.pad === '03 Techno/3 Piek & Hard/A - One (2).mp3' && r.bron === 'app-trainer') && mens.some(r => r.bron === 'app-inbox M'), tag + 'menselijke_labels ' + JSON.stringify(mens));
+    ok(lib.tracks.find(t => t.id === 1).niveau === '3' && !inbox.tracks.length, tag + 'stale JSON replayed from the log');
+    ok(Object.keys(marks).join() === 'missing.mp3', tag + 'failed mark kept');
+    const res = await undoRun(app[0].run, log);
+    ok(res.n === 2 && !res.errs.length, tag + 'undo ' + JSON.stringify(res));
+    ok(await has('03 Techno/2 Driving/A - One.mp3') && await has('00 Inbox/01 c.mp3') && await readText('00 Inbox/01 c.mp3') === 'cccc', tag + 'files back');
+    ok(await has('03 Techno/3 Piek & Hard/A - One.mp3') && await has('12 Reggae & Dub/C - Three.mp3'), tag + 'collision files untouched');
+    ok(parseCSV(await readText(LOGF)).filter(r => r.run === 'undo-' + app[0].run).length === 2, tag + 'undo logged');
+    ok(lib.tracks.find(t => t.id === 1).niveau === '2' && inbox.tracks.length === 1, tag + 'data back after undo');
+  }
+  FileSystemFileHandle.prototype.move = realMove; marks = {}; saveMarks();
+  const msg = fails.length ? 'SELFTEST FAILED: ' + fails.join(' | ') : 'SELFTEST OK (move + copy fallback, rename, collision, log, labels, undo)';
+  console.log(msg); status(msg, !!fails.length);
+  if (/demo/.test(location.search)) await demo(opfs);
+}
+async function demo(opfs) {  // examples/*.json + a generated tone per track
+  await opfs.removeEntry('demo', { recursive: true }).catch(() => {});
+  root = await opfs.getDirectoryHandle('demo', { create: true });
+  for (const f of ['bibliotheek.json', 'inbox.json']) {
+    const txt = await (await fetch('../examples/' + f)).text(); await put('_app/' + f, txt);
+    for (const [k, t] of JSON.parse(txt).tracks.entries()) await put(t.pad, wav(20, 80 + k * 15));
+  }
+  $('summary').hidden = true; await useRoot(root);
+}
 </script>
 </body>
 </html>

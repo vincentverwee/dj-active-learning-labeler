@@ -1,0 +1,156 @@
+{
+ "gemaakt": "2026-12-04T18:30:00",
+ "tracks": [
+  {
+   "id": "i1",
+   "pad": "00 Inbox/03 example artist 11 - new tune (original mix).mp3",
+   "naam": "03 example artist 11 - new tune (original mix)",
+   "voorstel": {
+    "genre": "03",
+    "niveau": "2",
+    "zeker": 0.81,
+    "bestandsnaam": "Example Artist 11 - New Tune (Original Mix)"
+   },
+   "x": 63,
+   "y": 62,
+   "bpm": 131,
+   "duur": 6.8,
+   "model_genre": [
+    [
+     "03",
+     0.81
+    ],
+    [
+     "06",
+     0.12
+    ],
+    [
+     "14",
+     0.07
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.1
+    ],
+    [
+     "2",
+     0.7
+    ],
+    [
+     "3",
+     0.2
+    ]
+   ],
+   "buren": [
+    1,
+    2,
+    4,
+    3,
+    10
+   ]
+  },
+  {
+   "id": "i2",
+   "pad": "00 Inbox/Made-up Track 4.mp3",
+   "naam": "Made-up Track 4",
+   "voorstel": {
+    "genre": "03",
+    "niveau": "",
+    "zeker": 0.47,
+    "bestandsnaam": "Example Artist 4 - Made-up Track 4"
+   },
+   "x": 66,
+   "y": 66,
+   "bpm": 133,
+   "duur": 5.9,
+   "model_genre": [
+    [
+     "03",
+     0.47
+    ],
+    [
+     "06",
+     0.38
+    ],
+    [
+     "01-Feest",
+     0.15
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.35
+    ],
+    [
+     "2",
+     0.33
+    ],
+    [
+     "3",
+     0.32
+    ]
+   ],
+   "dubbel_van": "03 Techno/1 Warm-up/Example Artist 4 - Made-up Track 4.mp3",
+   "buren": [
+    1,
+    2,
+    4,
+    3,
+    10
+   ]
+  },
+  {
+   "id": "i3",
+   "pad": "00 Inbox/Example Artist 12 - Summer Song.mp3",
+   "naam": "Example Artist 12 - Summer Song",
+   "voorstel": {
+    "genre": "01-Feest",
+    "niveau": "2",
+    "zeker": 0.29,
+    "bestandsnaam": ""
+   },
+   "x": 30,
+   "y": 33,
+   "bpm": 125,
+   "duur": 3.4,
+   "model_genre": [
+    [
+     "01-Feest",
+     0.29
+    ],
+    [
+     "12",
+     0.27
+    ],
+    [
+     "06",
+     0.2
+    ]
+   ],
+   "model_niveau": [
+    [
+     "1",
+     0.3
+    ],
+    [
+     "2",
+     0.4
+    ],
+    [
+     "3",
+     0.3
+    ]
+   ],
+   "buren": [
+    8,
+    7,
+    10,
+    9,
+    6
+   ]
+  }
+ ]
+}

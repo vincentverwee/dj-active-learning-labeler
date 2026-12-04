@@ -1,11 +1,11 @@
-# dj-library-active-learning
+# DJ Library Sorter Model
 
 A sorter that learns how I file my DJ library by ear, and only asks me about the tracks it
 isn't sure of.
 
 ![Map of my DJ library](docs/img/library-map.png)
 
-*1,632 tracks from my DJ library. Each dot is a track, placed by its 3,686-number audio
+*1,625 tracks from my DJ library. Each dot is a track, placed by its 3,686-number audio
 fingerprint (musicnn + Discogs-EffNet, projected to 2D with t-SNE) and coloured by the folder I
 sorted it into.*
 
@@ -30,14 +30,14 @@ flowchart LR
     SOUND["Opinion 2:<br/>sound model"]
     AGREE{"Agree?"}
     MOVE["Move to genre +<br/>energy folder"]
-    LUIS["00 Inbox\_Luisteren"]
-    APP["Labeling app"]
+    JSON["_app/inbox.json<br/>suggestion + how sure"]
+    APP["Labeling app<br/>moves + logs"]
 
     LIB --> EMB --> CLF --> SOUND
     NEW --> NAME --> AGREE
     NEW --> SOUND --> AGREE
     AGREE -- yes --> MOVE --> LIB
-    AGREE -- no --> LUIS --> APP -- "I listen and label" --> LIB
+    AGREE -- no --> JSON --> APP -- "I listen and label" --> LIB
     APP -. "my labels count 5x in training" .-> CLF
 ```
 
@@ -48,7 +48,7 @@ flowchart LR
 3. **Two opinions per new track.** One guess from artist and title (Claude reads the file
    name), one from the sound model. If they roughly agree (the name guess is in the sound
    model's top 2, or gets at least 20%), the track is moved.
-4. **Disagreement → `_Luisteren` (active learning).** The tracks the system is unsure about
+4. **Disagreement → the app's Inbox (active learning).** The tracks the system is unsure about
    are the ones worth my time. I label them in the app (human in the loop), and my labels
    feed back into training.
 
@@ -60,7 +60,7 @@ Details: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Results
 
-**Genre accuracy: 69.2%**, 5-fold cross-validation, 1,632 tracks. DJ sets are left out,
+**Genre accuracy: 70.2%**, 5-fold cross-validation, 1,625 tracks. DJ sets are left out,
 because that folder is sorted by length, not by sound.
 
 ![Genre confusion matrix](docs/img/confusion-matrix.png)
@@ -71,7 +71,10 @@ because that folder is sorted by length, not by sound.
 | Accuracy, most confident 30% | 91% | 95% |
 | Auto-accepted when my label is right | 79% | 83% |
 
-Strongest genres: Reggae & Dub 97%, Downtempo 90%, Techno 84%, 90s Rave 80%. Hardgroove has
+It went from 69.1% (after the first 60 labels) to 69.2% (batch effect fixed) to 70.2% (after
+six genre rounds).
+
+Strongest genres: Reggae & Dub 97%, Downtempo 90%, Techno 84%, 90s Rave 81%. Hardgroove has
 only 12 tracks, too few to judge.
 
 All tables: [docs/results.md](docs/results.md). What I tried, in order:
@@ -83,7 +86,7 @@ t-SNE keeps neighbours together; the axes and the distances between far-apart cl
 nothing.
 
 - Techno is on top, with Acid and Hardgroove mixed in: the model hears acid as techno with a
-  303 line (Acid → Techno 50%).
+  303 line (Acid → Techno 56%).
 - The party zone (Eurodance, Remixes, Feest) overlaps, because those folders are about the
   moment in the night, not only about sound.
 - Trance flows into 90s Rave. UK Garage and Bassline share a cluster. House is the band in the
@@ -153,14 +156,29 @@ All within noise, so not adopted. The surprise: the structure measure said eurod
 loudness, but a trance breakdown isn't quieter; only the kick drops out. Next attempt: detect
 breaks via the kick. Details: [docs/experiments.md](docs/experiments.md).
 
-## Workflow now: genre rounds
+## Workflow now: the app
 
-The sorter copies about 40 tracks of one genre into `_Luisteren`, spread over its energy
-levels. I label them in the app in one sitting, which keeps my choices consistent. Then my
-Claude Desktop session processes the answers ("verwerk de antwoorden"): tracks move to the
-folders I picked, copies are deleted, and every decision is stored as my own label.
+The loop: my Claude session runs the sorter, which only *analyses* and writes
+`_app/bibliotheek.json` and `_app/inbox.json`. I label in the app, which moves the files itself:
+every move goes to `_verplaatslog.csv` (the same log the sorter's `undo` reads), and every
+decision goes to `menselijke_labels.csv`. The next run retrains on those labels (5x weight) and
+writes new JSON.
 
-Rounds so far: Techno, House, Trance, Feest, Meezingers and Remixes, 40 tracks each: about 240
+The app has three views:
+
+- **Explorer**: a map of the whole library with filters, neighbours and crates (set lists,
+  exported as M3U8 for Rekordbox).
+- **Trainer**: rounds of 40 per genre: 20 tracks the model doubts most (spread over the energy
+  levels), 10 from other genres it links to this one, and 10 random. That's classic active
+  learning: uncertainty sampling plus boundary candidates plus a random control.
+- **Inbox**: new music, least sure first; Enter accepts the suggestion (with a cleaned file
+  name), duplicates get flagged.
+
+Decisions are marks until I press **Verplaats**. **Undo last batch** puts a batch back. The
+app never erases audio: DEL moves a file to `_Verwijderen (mag weg)`.
+
+Earlier genre rounds (copies in `_Luisteren`, answers processed by the sorter): 
+Techno, House, Trance, Feest, Meezingers and Remixes, 40 tracks each: about 240
 own labels in total.
 
 ## Limitations
@@ -194,7 +212,7 @@ built with AI coding assistants (Claude Code / Claude).
 | `sorter/` | Snapshot of the live sorter scripts (`sorteer.py` and helpers; `sorteer-oud.py` is the first version) |
 | `sorter/portfolio/` | Scripts that make the figures and the energy test |
 | `docs/` | How it works, results, experiment log, figures |
-| `examples/` | Made-up `_training.csv`, `training_antwoorden.csv` and `_kaart.json` |
+| `examples/` | Made-up `bibliotheek.json` and `inbox.json` (the app's input) |
 | `sync-sorter.ps1` | Copies a snapshot of the live sorter and figures into this repo |
 
 The live sorter lives on my USB library and is edited there; this repo holds a snapshot.
@@ -202,18 +220,13 @@ Fingerprints, models and my track lists are not in the repo.
 
 ## Run it yourself
 
-**The app:** open `app/index.html` in Chrome or Edge and pick a folder with audio files (or a
-library root that has `00 Inbox\_Luisteren`). Space plays, Enter saves and goes to the next
-track; the full key list is in [docs/how-it-works.md](docs/how-it-works.md#keys).
-
-When the sorter has written `_kaart.json` into `_Luisteren`, the app also shows a **map panel**:
-the whole library as a t-SNE map of the fingerprints, the current track as a ringed dot, the
-model's top 3 genres and energy probabilities, and the 5 most similar library tracks (nearest
-neighbours by cosine similarity). A toggle colours the map by energy within the track's genre,
-which is what I use in genre rounds. Details:
-[docs/how-it-works.md](docs/how-it-works.md#the-map-panel). The CSVs in
-`examples/` show the input and output format; put them next to a few audio files named
-`N01 …`, `T01 …` to try it.
+**The app:** open `app/index.html` in Chrome or Edge and pick your library root (read/write).
+It needs `_app/bibliotheek.json` and `_app/inbox.json` from the sorter (format and made-up
+examples: [docs/how-it-works.md](docs/how-it-works.md#data-contract), `examples/`). To try it
+without a library, run `python -m http.server` in the repo and open
+`http://localhost:8000/app/index.html?selftest&demo`: it tests move + undo in the browser's
+private storage, then loads the examples with generated tones. Keys:
+[docs/how-it-works.md](docs/how-it-works.md#keys).
 
 **The sorter** expects to sit two folders below your library root
 (`<library>/<any folder>/<sorter folder>/sorteer.py`), with numbered genre folders in the root

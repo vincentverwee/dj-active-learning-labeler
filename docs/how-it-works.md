@@ -36,8 +36,8 @@ tracks of that genre that have energy subfolders.
 2. **Opinion 2, sound:** the genre model gives a probability for every genre.
 3. If opinion 1 is among the sound model's **top 2**, or gets **at least 20%**, the track is
    moved. The energy model picks the energy folder.
-4. Otherwise the track goes to `00 Inbox\_Luisteren` with both opinions written to
-   `_training.csv`, and I decide in the labeling app.
+4. Otherwise the track stays in `00 Inbox`; its suggestion and how sure it is go into
+   `_app/inbox.json`, and I decide in the labeling app.
 
 The classifier is not saved: it retrains from the folders on every run. So when I move a track
 myself, the next run learns from it.
@@ -45,86 +45,91 @@ myself, the next run learns from it.
 Every move is written to a log (`run;tijd;oud pad;nieuw pad;reden`), and `undo` puts a whole
 run back.
 
-## Genre rounds
+## The loop
 
-`sorteer.py ronde <genre>` copies about 40 tracks of one genre into `_Luisteren`, spread over
-its energy levels. I label them in one sitting, which keeps my choices consistent. The app
-shows "Genre round: 03 Techno, 40 tracks" and makes the energy buttons big, because energy is
-mostly what I judge there. After "verwerk de antwoorden" (`sorteer.py luister`), every
-decision is stored as my own label and weighs 5x in training.
+```
+sorter (Claude session) writes _app/bibliotheek.json + _app/inbox.json   (analysis only, never moves)
+  → I label in the app (Explorer / Trainer / Inbox): decisions are marks
+  → "Verplaats N tracks": the app moves the files, logs every move, adds my labels to menselijke_labels.csv
+  → next sorter run retrains (my labels weigh 5x) and writes new JSON
+```
 
 ## The labeling app (`app/index.html`)
 
 One HTML file for Chrome or Edge: File System Access API, Web Audio, no server, no install.
-It never moves, renames or deletes audio; it only writes `training_antwoorden.csv`.
+Pick the library root once (**Library root…**, read/write). The app remembers it (IndexedDB)
+and shows **Reopen …** when Chrome wants the permission confirmed again.
 
-1. Open `app/index.html`, click **Open folder…** and pick the library root (the app finds
-   `00 Inbox\_Luisteren` and reads the genre folders) or `_Luisteren` itself (then
-   **Library…** loads the genre folders).
-2. The app remembers the folder (IndexedDB). Next time it opens by itself, or shows
-   **Reopen …** when Chrome wants the permission confirmed again.
-3. Files start with a code: `N01…` are real tracks the sorter wasn't sure about, `T01…` are
-   copies for training or a genre round. Unanswered tracks come first, by code.
-4. **Refresh** (button, R or F5, and automatically when the tab gets focus) rescans the folder
-   and `_training.csv`: new tracks appear, missing ones disappear, answers stay. When the
-   answers file is gone (processed), the app starts fresh.
+It reads audio anywhere under the root and only changes files when I press **Verplaats**:
 
-### The screen
+- it moves (or renames) audio files. It deletes an original only as the last step of a
+  verified copy, when `move()` isn't available. DEL moves a file to `_Verwijderen (mag weg)`;
+  nothing is erased.
+- it appends to `_verplaatslog.csv` and `_Niet-muziek/_sorteer-tool/menselijke_labels.csv`.
+  Old rows are never rewritten.
 
-- **Track list** on the left: Open and Done, with a dot per track (grey open, green answered,
-  amber X, red V). Click to jump.
-- **Waveform** coloured like rekordbox (red = bass, green = mids, blue = highs). Playback
-  starts at the drop: the first part after 15% that is nearly as loud as the loudest part, or
-  30% if there is none. A track you come back to continues where you left it.
-- **now / model / answer**: the current folder, the model's guess and my answer. `reden` from
-  `_training.csv` is the grey hint under the file name.
-- **Energy buttons** for the answer's genre, with the real folder names (`1 Warm-up`,
-  `3 Piek & Hard`). A click saves and goes to the next track.
-- **Genre grid**: one tile per top folder, coloured by family. White outline = "now",
-  blue dot = "model". Click a tile, then its subfolder (01 → Feest / Meezingers / Remixes) and
-  its energy; the last click saves. Genres without subfolders save straight away. Also
-  **X Nakijken** (decide later) and **V Verwijderen** (wrong download or junk: processing
-  moves it to `_Verwijderen (mag weg)`, nothing is deleted).
+**Refresh** (button, R or F5, and when the tab gets focus) reloads the JSON. The JSON is only as
+new as the last sorter run, so the app replays its own logged moves since `gemaakt` on top of it.
+A missing or half-written file gives a friendly message in the view that needs it.
 
-### The map panel
+### Three views
 
-When `_Luisteren` holds a `_kaart.json`, the app shows a map next to the player (under it on
-narrow screens). The app reads the file on load and on every refresh; without it, the panel is
-hidden.
+- **Explorer** (set preparation): a zoomable t-SNE map of the whole library, coloured by genre
+  or by energy, with an option to show only my own labels. Filters: genres, level, BPM range,
+  text; filtered-out dots fade. There is a sortable list of the visible tracks. A click plays the
+  track and shows its details: model bars and the 5 nearest neighbours, also drawn as lines on
+  the map. **Crates** (named set lists, kept in localStorage): drag to reorder, total length,
+  export M3U8 (paths relative to the root, so save it in the root and Rekordbox imports it as a
+  playlist) or CSV. Relabeling from here gets `bron` explorer.
+- **Trainer** (improve the model): one card per genre with its track count, how many I labeled
+  myself, and the average doubt. A click starts a round of 40, skipping my own labels and marked
+  tracks:
+  - 20 **energy doubt**: the highest `twijfel` in this genre, taken in turn from each energy
+    level;
+  - 10 **might belong here**: tracks from other genres that have this genre in their model top 2
+    or at ≥ 20%;
+  - 10 **random** from this genre, so the model doesn't only see hard cases.
 
-- **The map:** every library track as a small dot, in the same family colours as the genre
-  tiles. The current track is a big white dot with a blue ring; the other open tracks in
-  `_Luisteren` are small white outlines. Hover a dot for its name, genre and energy level.
-  Scroll to zoom, drag to pan, double-click for the whole map; the map centres on each new
-  track.
-- **kleur: genre / energie:** in energy mode, the tracks of the current track's "now" genre
-  (or the model's top genre) are coloured low / mid / peak (blue / orange / red) and
-  everything else fades to grey. Useful in genre rounds: you see where this track sits among
-  the warm-up and peak tracks of its genre.
-- **Model thinks:** the model's top 3 genres with their probability.
-- **Energy:** the model's probabilities for levels 1/2/3 in the "now" genre (falls back to the
-  top genre).
-- **Sounds most like:** the 5 nearest library tracks, with genre, energy level and similarity.
-  Click one to highlight its dot.
+  The 40 are shuffled, and each track shows which group it came from. This is classic active
+  learning: uncertainty sampling, plus candidates near the class boundary, plus a random
+  control. The energy buttons are big; at the end a summary shows kept / moved level / moved
+  genre.
+- **Inbox** (new music): sorted least sure first, with a bar for how sure the suggestion is.
+  Enter or M accepts `voorstel`. A duplicate (`dubbel_van`) gets a red badge, the path of the
+  library copy (playable), and DEL is suggested; the decision stays mine. A mini-map shows where
+  the track lands among the library. Tracks I don't answer: the model decides at the next
+  sorting run if it's sure enough; otherwise they stay in the inbox.
 
-`_kaart.json` is written by the sorter (`sorteer.py kaart`): a t-SNE projection of all
-fingerprints scaled to 0-100, and for each track in `_Luisteren` its position, the model's
-genre and energy probabilities and its 5 nearest neighbours by cosine similarity (on the
-standardised fingerprints, reduced to 50 dimensions with PCA). Format, with
-a made-up example in [`examples/_kaart.json`](../examples/_kaart.json):
+### Labeling panel (the same in every view)
 
-```
-{ "gemaakt": "2026-12-04T16:49:00",
-  "genres": { "03": "03 Techno", "01-Feest": "01 Feest & Populair/Feest", ... },
-  "bibliotheek": [ [x, y, genreCode, energie, naam], ... ],
-  "luister": { "T01": { "x": 32.1, "y": 74.5,
-                        "genre_kans": [["03", 0.897], ["06", 0.051], ["08", 0.013]],
-                        "energie_kans": { "03": [["1", 0.15], ["2", 0.506], ["3", 0.343]] },
-                        "buren": [[naam, genreCode, energie, similarity], ...] } } }
-```
+Genre tiles per top folder in the genre colours, with drill-down to subfolders (01 → Feest /
+Meezingers / Remixes) and energy. White outline = folder now, blue dot = suggestion (model top
+genre + level; Inbox: `voorstel`), green = marked. Plus **X** (decide later, removes the mark)
+and **DEL**. A decision only **marks** the track (✓ everywhere). The orange bar shows
+"N tracks marked – Verplaats N tracks"; marks survive a reload (localStorage).
 
-The positions are a picture, not a measurement: t-SNE keeps neighbours together, but distances
-between far-apart clusters mean nothing.
+### Moving
+
+Target = `genres[code].pad` + the `niveaus` entry starting with the chosen digit (genres
+without levels: `pad`); DEL → `_Verwijderen (mag weg)`. For each marked track:
+
+- same folder and name → no move, but it still counts as a confirmation (human label);
+- otherwise `move()` (or copy → size check → remove original). A name collision gets ` (2)`,
+  ` (3)`. Inbox tracks get `voorstel.bestandsnaam` as their new name, in the same log row;
+- a locked file (open in Rekordbox) is skipped and reported, and the batch continues;
+- each move is appended to `_verplaatslog.csv` right away:
+  `run;tijd;oud pad;nieuw pad;reden`, with `run` = `app-YYYYMMDD-HHMMSS` and `reden` like
+  `app inbox: 09 niveau 2 (M) + hernoemd`;
+- every decided track (moved or confirmed; not X, not DEL) goes to `menselijke_labels.csv`
+  (`pad;bron;datum`, new path, `bron` = `app-inbox` / `app-trainer` / `app-explorer`, + ` M`
+  for the M key) unless it's already listed.
+
+Afterwards: a summary (moved / confirmed / skipped) and "Rekordbox: run Relocate for moved
+tracks".
+
+**Undo last batch** (click twice) moves the last `app-…` run back, newest first, and appends
+`undo-app-…` rows. The sorter's `undo` reads the same log, but **always give it a run id**:
+without one it takes the newest run, which after an app undo is that `undo-app-…` run.
 
 ### Keys
 
@@ -134,37 +139,41 @@ between far-apart clusters mean nothing.
 | ← / → | back / forward 10 s |
 | ↑ / ↓ | forward / back 25% |
 | K | skim: 8 s each at 20, 40, 60 and 80% |
-| Enter | save the answer shown (starts as "now") and go to the next unanswered track |
-| M | take the model's suggestion |
-| 1 / 2 / 3 | energy |
+| Enter | keep the current folder (Inbox: accept the suggestion) |
+| M | take the suggestion |
+| 1 / 2 / 3 | energy for the open genre (Trainer: the round's genre) |
 | G or / | genre search (aliases such as `dnb`, `ukg`, `hg`, `90s` are in `ALIASES` at the top of the script) |
-| N | note |
-| Backspace | back to the track you were on before |
-| S | skip to the next unanswered track |
-| X / V | not sure (later) / verwijderen |
-| Esc | close the panel |
+| X | decide later (removes the mark) |
+| V / Del | DEL |
+| S | skip (Trainer / Inbox) |
+| Esc | close the drill-down |
 | R / F5 | refresh |
 | ? | hide / show the key list |
 
-### CSV files
+Playback starts at the drop: the first part after 15% that is nearly as loud as the loudest
+part, or 30% if there is none.
 
-Both use `;` and UTF-8 with BOM (so Excel opens them). Made-up examples are in
-[`examples/`](../examples).
+### Data contract
 
-Input `_training.csv`, written by the sorter:
+Made-up examples: [`examples/bibliotheek.json`](../examples/bibliotheek.json),
+[`examples/inbox.json`](../examples/inbox.json).
 
-```
-code;bestand;nu_genre;nu_energie;model_genre;model_energie;origineel;reden
-```
+`_app/bibliotheek.json`: `gemaakt`, `genres` (`code → {pad, niveaus}`), and `tracks` with `id`,
+`pad` (relative to the root, `/`), `naam`, `genre`, `niveau`, `x`/`y` (t-SNE, 0-100), `bpm`,
+`duur` (minutes), `eigen` (I labeled it), `model_genre` / `model_niveau` (`[code, p]` lists),
+`twijfel` (0 = sure, 1 = unsure), and `buren` (ids of the 5 most similar tracks).
 
-`bestand` is relative to `_Luisteren`; `origineel` is for the sorter and ignored by the app;
-empty values show as `-`.
+`_app/inbox.json`: `gemaakt`, and `tracks` with the same fields plus `voorstel`
+(`genre`, `niveau`, `zeker`, `bestandsnaam`) and an optional `dubbel_van` (library path of
+the same track).
 
-Output `training_antwoorden.csv`:
+CSV files use `;` and UTF-8 with BOM, so Excel opens them.
 
-```
-code;bestand;genre;energie;opmerking;tijd
-```
+### Testing
 
-`genre` is a folder path (`08 Eurodance`, `01 Feest & Populair/Feest`), `X` (later) or `V`
-(verwijderen); `energie` is `1`, `2`, `3` or empty.
+`app/index.html?selftest` (served over http, e.g. `python -m http.server`) builds a throwaway
+library in the browser's private storage (OPFS). It moves, renames, handles collisions, logs,
+writes labels and undoes, once with `move()` and once with the copy fallback, and reports
+`SELFTEST OK`. `?selftest&demo` then loads the example JSON with generated tones, to click
+through the views. The pure parts (CSV, round sampling, drop finder) have `console.assert`
+checks that run on every load.
