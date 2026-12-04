@@ -1,0 +1,19 @@
+# Audio
+*.mp3
+*.wav
+*.flac
+*.aif
+*.aiff
+*.m4a
+*.ogg
+*.opus
+
+# Fingerprints, models and private data from the live sorter
+fingerprints/
+*.npz
+*.pb
+*.csv
+*.json
+!examples/*.csv
+!examples/*.json
+__pycache__/

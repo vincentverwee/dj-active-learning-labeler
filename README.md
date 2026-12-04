@@ -1,158 +1,217 @@
-# dj-active-labeler
+# dj-library-active-learning
 
-A human-in-the-loop labeling tool for an active learning setup that sorts my DJ library.
+A sorter that learns how I file my DJ library by ear, and only asks me about the tracks it
+isn't sure of.
 
-This repo is only the labeling part: one `index.html` that plays tracks and lets me
-label them fast with the keyboard. The rest of the loop (embeddings, classifier,
-sorter) lives in separate scripts.
+![Map of my DJ library](docs/img/library-map.png)
 
-## The system around this app
+*1,632 tracks from my DJ library. Each dot is a track, placed by its 3,686-number audio
+fingerprint (musicnn + Discogs-EffNet, projected to 2D with t-SNE) and coloured by the folder I
+sorted it into.*
+
+## The problem
+
+I have about 1,600 DJ tracks, sorted by ear into genre folders (House, Techno, UK Garage,
+Downtempo, …). Most genres have energy subfolders, such as `1 Warm-up`, `2 Driving` and
+`3 Piek & Hard`. New downloads pile up in an inbox, and sorting them by hand is slow.
+
+The goal: a sorter that learns *my* taste from the folders I already made, sorts the easy
+tracks by itself, and asks me about the rest.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    LIB["Library folders<br/>genre folder = genre label<br/>1/2/3 subfolder = energy label"]
-    EMB["Pretrained audio models<br/>musicnn + Essentia Discogs-EffNet<br/>→ embedding per track"]
-    CLF["Classifier<br/>scikit-learn"]
-    SORTER["Sorter<br/>sorts new tracks"]
-    INBOX["00 Inbox\_Luisteren<br/>N.. tracks it wasn't sure about<br/>T.. training copies"]
-    APP["dj-active-labeler<br/>(this app)"]
-    CSV["training_antwoorden.csv"]
-    DESK["Claude Desktop<br/>'verwerk de antwoorden'"]
+    LIB["My library folders<br/>genre folder = genre label<br/>1/2/3 subfolder = energy label"]
+    EMB["Pretrained audio models<br/>musicnn + Discogs-EffNet<br/>→ 3,686-number embedding"]
+    CLF["Classifier<br/>trained on my folders"]
+    NEW["New track"]
+    NAME["Opinion 1:<br/>name-based guess"]
+    SOUND["Opinion 2:<br/>sound model"]
+    AGREE{"Agree?"}
+    MOVE["Move to genre +<br/>energy folder"]
+    LUIS["00 Inbox\_Luisteren"]
+    APP["Labeling app"]
 
-    LIB --> EMB --> CLF --> SORTER
-    SORTER -- "active learning: uncertain tracks" --> INBOX
-    INBOX --> APP -- "I listen and label" --> CSV
-    CSV --> DESK -- "moves tracks, deletes copies" --> LIB
-    LIB -. "retrain on corrected folders" .-> CLF
+    LIB --> EMB --> CLF --> SOUND
+    NEW --> NAME --> AGREE
+    NEW --> SOUND --> AGREE
+    AGREE -- yes --> MOVE --> LIB
+    AGREE -- no --> LUIS --> APP -- "I listen and label" --> LIB
+    APP -. "my labels count 5x in training" .-> CLF
 ```
 
-1. **Embeddings.** Pretrained audio models (musicnn and Essentia Discogs-EffNet) turn each
-   track into an embedding: a list of numbers that works as a fingerprint of how it sounds.
-2. **Classifier.** A small scikit-learn classifier is trained on those embeddings. The labels
-   come from my library folders: the genre folder is the genre label, the energy subfolder is
-   the energy label (1 low / 2 mid / 3 peak). That is supervised learning.
-3. **Active learning.** The sorter puts everything it wants me to check in one folder,
-   `00 Inbox\_Luisteren`: `N01 …` are new tracks it wasn't sure about, `T01 …` (or `G`/`E`)
-   are training copies of library tracks the model is least certain about. `_training.csv`
-   lists the current folder ("now"), the model's guess ("model") and why it asks ("reden").
-4. **This app.** I listen and label those tracks with the keyboard. Answers go to
-   `training_antwoorden.csv` in `_Luisteren`.
-5. **Back into the library.** I tell my Claude Desktop session "verwerk de antwoorden". It
-   moves the tracks to the folders I picked, deletes the training copies and removes the
-   answered rows from `_training.csv`. The classifier retrains on the corrected folders, and
-   the loop repeats.
-
-## Why this setup
+1. **Embeddings.** Pretrained audio models (musicnn and Essentia's Discogs-EffNet) turn each
+   track into 3,686 numbers: a fingerprint of how it sounds. I don't train these models.
+2. **Classifier (supervised learning).** A small scikit-learn model learns to map fingerprints
+   to my folders. The labels are simply where I put each track.
+3. **Two opinions per new track.** One guess from artist and title (Claude reads the file
+   name), one from the sound model. If they roughly agree (the name guess is in the sound
+   model's top 2, or gets at least 20%), the track is moved.
+4. **Disagreement → `_Luisteren` (active learning).** The tracks the system is unsure about
+   are the ones worth my time. I label them in the app (human in the loop), and my labels
+   feed back into training.
 
 One label on a track the model is unsure about teaches it more than ten labels on tracks it
-already gets right. So instead of labeling the whole library, I only label what the model
-asks about. Weak classes with few examples, like Hardgroove and Acid, improve fastest when
-they get more labels.
+already gets right. So instead of checking the whole library, I only listen to what the model
+asks about.
 
-## Quick start
+Details: [docs/how-it-works.md](docs/how-it-works.md).
 
-1. Double-click `index.html`. It opens in Chrome or Edge (Firefox and Safari lack the
-   File System Access API). No install, no server.
-2. Click **Open folder…** and pick either:
-   - the library root (`C:\Users\vince\Music\USB`): the app finds `00 Inbox\_Luisteren`
-     itself and reads the genre list from the numbered library folders, or
-   - the `_Luisteren` folder. Then use **Library…** to load the genre list, or it falls back
-     to the genres named in `_training.csv`.
-3. Chrome asks for permission to edit the folder: allow it (needed to write the CSV).
-4. The app starts at the first unanswered track (by code: `N01`, `N02` … `T01`) and plays it
-   from the drop: the first part after 15% that is nearly as loud as the loudest part (30% if
-   there is no clear one). Label, press Enter, and it moves to the next unanswered track.
+## Results
 
-### The screen
+**Genre accuracy: 69.2%**, 5-fold cross-validation, 1,632 tracks. DJ sets are left out,
+because that folder is sorted by length, not by sound.
 
-- **Left:** all tracks, with **Open** on top and **Done** below. Dot colors: grey = open,
-  green = answered, amber = X, red = V. Click a track to jump to it. Hover to see its answer.
-- **Waveform:** colored like rekordbox: red = bass, green = mids, blue = highs. A kick-heavy
-  techno track and a vocal pop track look different at a glance. The part after the playhead
-  is dimmed, and the faint lines mark 25/50/75%. Hover for the time, click to jump. The next
-  track's waveform is prepared in the background.
-- **Energy:** when the library is loaded, the app reads each genre's real energy folders and
-  shows their names (`2 Dansen`, `3 Club & Piek`). For a genre with energy folders, Enter
-  waits until you press 1/2/3. For a genre without them (04 Hardgroove), the energy is
-  cleared. The CSV still stores `1`/`2`/`3`.
-- **Going back:** a track you return to continues where you left it.
+![Genre confusion matrix](docs/img/confusion-matrix.png)
 
-The app remembers the folder. Next time it opens it by itself, or shows a **Reopen …** button
-when Chrome wants the permission confirmed again.
+| | musicnn | + Discogs-EffNet |
+|---|---|---|
+| Genre accuracy | 62% | 67.6% |
+| Accuracy, most confident 30% | 91% | 95% |
+| Auto-accepted when my label is right | 79% | 83% |
 
-Answers are saved after every track. **Refresh** (or F5 / R, and automatically when the tab
-gets focus again) rescans `_Luisteren` and re-reads `_training.csv`: new tracks appear, tracks
-that are gone disappear, saved answers stay. Once Claude Desktop has processed the answers and
-the answers file is gone, the app starts fresh. **Download CSV** gives a copy.
+Strongest genres: Reggae & Dub 97%, Downtempo 90%, Techno 84%, 90s Rave 80%. Hardgroove has
+only 12 tracks, too few to judge.
 
-### Keyboard
+All tables: [docs/results.md](docs/results.md). What I tried, in order:
+[docs/experiments.md](docs/experiments.md).
 
-| Key | Action |
+### Reading the map
+
+t-SNE keeps neighbours together; the axes and the distances between far-apart clusters mean
+nothing.
+
+- Techno is on top, with Acid and Hardgroove mixed in: the model hears acid as techno with a
+  303 line (Acid → Techno 50%).
+- The party zone (Eurodance, Remixes, Feest) overlaps, because those folders are about the
+  moment in the night, not only about sound.
+- Trance flows into 90s Rave. UK Garage and Bassline share a cluster. House is the band in the
+  middle, and the sing-alongs cluster as "songs".
+- Downtempo sits with Leftfield and calm Drum & Bass (D&B → Downtempo 30%).
+- Reggae & Dub is completely separate.
+
+## Story: debugging a batch effect
+
+The map showed an island of 82 tracks from every genre, far from everything else. They didn't
+sound alike, so something else connected them. File format, sample rate and length were
+normal; only the musicnn part of their fingerprints differed. Re-fingerprinting gave
+identical vectors for normal tracks (cosine similarity 1.000) and slightly different ones for
+the island (0.998): those tracks had been fingerprinted earlier with slightly different
+processing.
+
+![Batch effect before and after](docs/img/batch-effect.png)
+
+After re-fingerprinting the 82 tracks, the fake cluster disappeared and they moved back among
+their own genres. Genre accuracy barely changed (69.1% → 69.2%): the artifact distorted the
+map more than the classifier. The small clump left over is real: DJ Shadow alternate takes of
+the same songs.
+
+## Story: energy levels and label leakage
+
+Most energy folders were filled by an early BPM/loudness formula, not by my ear. I added 18
+measured features (BPM, loudness, drum density, brightness, bass; on the whole track and on
+the drops) and tested honestly: trained on the library, scored **only** on 69 tracks whose
+energy I chose myself.
+
+| Approach | Matches my choice |
 |---|---|
-| Space | play / pause |
-| ← / → | back / forward 10 s |
-| ↑ / ↓ | forward / back 25% |
-| K | skim: 8 s each at 20, 40, 60 and 80% (K again stops) |
-| Enter | save the answer shown (starts as "now") and go to the next unanswered track |
-| M | take the model's suggestion, save, next (asks for 1/2/3 if the model gave no energy) |
-| G or / | genre search: type to filter, ↑↓, Enter, Esc |
-| 1 / 2 / 3 | energy (the folder names are shown under the answer) |
-| N | note (Enter or Esc returns to the keys) |
-| Backspace | back to the track you were on before (works across refreshes) |
-| S | skip to the next unanswered track without saving |
-| X | not sure: saves genre `X`, Claude Desktop leaves it for later |
-| V | verwijderen: saves genre `V` (wrong download or junk), Claude Desktop removes it |
-| R / F5 | refresh (Ctrl+F5 still reloads the page) |
-| ? | hide / show the key list |
+| Always the most common level | 49% |
+| Sound fingerprint | 48% |
+| Measured features | 49% |
+| Both | 48% |
 
-Genre search matches the folder code or the start of a name: `03` → Techno, `07b` →
-Bassline, `feest`, `meez`, `remix` → the subfolders of 01 Feest & Populair.
-Short aliases (`dnb`, `ukg`, `hg`, `bl`, `90s`, `chill`, …) are in the `ALIASES` object at the
-top of the script in `index.html`; edit it to add your own (alias → folder code).
+No model beat the baseline. The bottleneck was the labels: they described the formula, not my
+ear. So I let the model learn from my own labels (each one left out and predicted):
 
-### CSV files
+| Training labels | Matches my choice |
+|---|---|
+| Formula labels only | 48% |
+| My labels count normally | 55% |
+| My labels count 5x | 59% |
+| Only my labels, where there are enough | 64% (50 measurable) |
 
-Both use `;` as separator.
+Now built in: my labels count 5x, and from 20 own labels in a genre, energy for that genre
+learns only from me. With only 69 test tracks, these numbers are indicative.
 
-Input `_training.csv` in `_Luisteren`, written by the sorter (UTF-8 with BOM):
+## Workflow now: genre rounds
 
-```
-code;bestand;nu_genre;nu_energie;model_genre;model_energie;origineel;reden
-```
+The sorter copies about 40 tracks of one genre into `_Luisteren`, spread over its energy
+levels. I label them in the app in one sitting, which keeps my choices consistent. Then my
+Claude Desktop session processes the answers ("verwerk de antwoorden"): tracks move to the
+folders I picked, copies are deleted, and every decision is stored as my own label.
 
-`bestand` is relative to `_Luisteren`. `reden` shows as a grey hint under the file name.
-`origineel` is for the sorter; the app ignores it. Empty columns show as `-`.
+## Limitations
 
-Output `training_antwoorden.csv`, written in the same folder, UTF-8 with BOM so Excel opens it:
+- The party folders (Feest, Remixes, Meezingers) are partly a human concept: "when I play it",
+  which sound alone cannot fully capture.
+- Energy is more a sliding scale than three boxes; most energy errors are one level off.
+- My own labels are noisy too: some choices are "vibe".
+- Small classes (Hardgroove 12 tracks, Leftfield 23) give unreliable per-class numbers.
+- Everything is measured on one library.
 
-```
-code;bestand;genre;energie;opmerking;tijd
-N01;N01 Artist - Title.mp3;04 Hardgroove;3;;2026-12-04 21:15:02
-```
+## What I learned
 
-- `genre` is the library folder name; for a subfolder it is `01 Feest & Populair/Feest`.
-- `genre` is `X` for "not sure, later" and `V` for "verwijderen" (wrong download or junk).
-- `energie` is `1`, `2`, `3` or empty (for genres without energy subfolders).
-- `code` is taken from the start of the file name (`N01`, `T01`).
+<!-- TODO (Vincent): write these in your own words. Some starting points: -->
+- TODO: a map of the data (t-SNE) found a bug that the accuracy number hid.
+- TODO: when a model can't beat the baseline, check the labels before adding features.
+- TODO: an honest test set (only my own choices) changed the conclusion completely.
+- TODO: active learning: a few labels on uncertain tracks beat many labels on easy ones.
 
-## Safety
+## Built with
 
-The app never moves, renames or deletes audio files. It only reads audio and writes one
-file: `training_antwoorden.csv`. Moving tracks and deleting training copies is done by Claude
-Desktop when I say "verwerk de antwoorden".
+Python, scikit-learn, TensorFlow, librosa, Essentia models (Discogs-EffNet) and musicnn for the
+sorter; vanilla JavaScript (Web Audio, File System Access API) for the app. Designed by me,
+built with AI coding assistants (Claude Code / Claude).
 
-## Known limits
+## Repo layout
 
-- AIFF does not play in Chrome/Edge; the app shows a message for those tracks.
+| Path | What it is |
+|---|---|
+| `app/index.html` | The labeling app: one file, no install |
+| `sorter/` | Snapshot of the live sorter scripts (`sorteer.py` and helpers; `sorteer-oud.py` is the first version) |
+| `sorter/portfolio/` | Scripts that make the figures and the energy test |
+| `docs/` | How it works, results, experiment log, figures |
+| `examples/` | Made-up `_training.csv`, `training_antwoorden.csv` and `_kaart.json` |
+| `sync-sorter.ps1` | Copies a snapshot of the live sorter and figures into this repo |
 
-## Terms
+The live sorter lives on my USB library and is edited there; this repo holds a snapshot.
+Fingerprints, models and my track lists are not in the repo.
 
-- **Embedding**: a list of numbers a pretrained model computes from audio; similar-sounding
-  tracks get similar numbers.
-- **Label**: the correct answer for one track (its genre and energy).
-- **Classifier**: a model that maps an embedding to a label.
-- **Supervised learning**: training a model on examples that already have labels.
-- **Active learning**: the model chooses which unlabeled examples a human should label next,
-  usually the ones it is least certain about.
-- **Human-in-the-loop**: a person checks or corrects the model's output, and those
-  corrections feed back into training.
+## Run it yourself
+
+**The app:** open `app/index.html` in Chrome or Edge and pick a folder with audio files (or a
+library root that has `00 Inbox\_Luisteren`). Space plays, Enter saves and goes to the next
+track; the full key list is in [docs/how-it-works.md](docs/how-it-works.md#keys).
+
+When the sorter has written `_kaart.json` into `_Luisteren`, the app also shows a **map panel**:
+the whole library as a t-SNE map of the fingerprints, the current track as a ringed dot, the
+model's top 3 genres and energy probabilities, and the 5 most similar library tracks (nearest
+neighbours by cosine similarity). A toggle colours the map by energy within the track's genre,
+which is what I use in genre rounds. Details:
+[docs/how-it-works.md](docs/how-it-works.md#the-map-panel). The CSVs in
+`examples/` show the input and output format; put them next to a few audio files named
+`N01 …`, `T01 …` to try it.
+
+**The sorter** expects to sit two folders below your library root
+(`<library>/<any folder>/<sorter folder>/sorteer.py`), with numbered genre folders in the root
+(`02 House`, `03 Techno/2 Driving`, …). It needs Python with `essentia-tensorflow`, `musicnn`,
+`scikit-learn`, `librosa` and `matplotlib`, plus these Essentia models in a `fingerprints/`
+folder next to the script:
+
+- https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs-effnet-bs64-1.pb
+- https://essentia.upf.edu/models/classification-heads/genre_discogs400/genre_discogs400-discogs-effnet-1.pb
+- https://essentia.upf.edu/models/classification-heads/genre_discogs400/genre_discogs400-discogs-effnet-1.json
+
+| Command | What it does |
+|---|---|
+| `python sorteer.py mappen` | show the genre codes read from disk |
+| `python sorteer.py leer` | fingerprint the library (repeat until KLAAR) |
+| `python sorteer.py analyse` | fingerprint and judge the inbox (repeat until KLAAR) |
+| `python sorteer.py verplaats keuzes.csv [--proef]` | move tracks; `--proef` only shows what would happen |
+| `python sorteer.py ronde <genre> [n]` | genre round: ~n copies of one genre to `_Luisteren` |
+| `python sorteer.py kaart` | write `_Luisteren/_kaart.json` for the app's map panel |
+| `python sorteer.py luister [--proef]` | process the app's answers |
+| `python sorteer.py runs` / `undo [run-id]` | list runs / put a run back |
+
+The scripts and their comments are in Dutch.

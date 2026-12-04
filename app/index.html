@@ -42,7 +42,37 @@
   th { color: var(--dim); font-weight: 400; font-size: 15px; width: 100px; }
   tr.answer td { font-size: 26px; font-weight: 700; color: var(--ok); }
   td.need { color: var(--warn) !important; font-size: 18px !important; }
-  #ehint { color: var(--dim); font-size: 14px; min-height: 1.3em; margin-bottom: 8px; }
+  #round { background: #1a2730; border-left: 3px solid var(--acc); padding: 6px 12px; margin-bottom: 8px; font-weight: 600; }
+  #ebtns { display: flex; gap: 8px; flex-wrap: wrap; min-height: 1.3em; margin: 4px 0 10px; color: var(--dim); font-size: 14px; }
+  #ebtns button.sel { border-color: var(--ok); color: var(--ok); }
+  #ebtns.big button { flex: 1; font-size: 22px; font-weight: 700; padding: 16px 12px; }
+  #panel { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #181818; border: 1px solid var(--acc); border-radius: 8px; padding: 10px; margin: 6px 0; }
+  #panel b { margin-right: 6px; }
+  #panel button { font-size: 17px; padding: 8px 14px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 6px; margin: 8px 0 4px; }
+  .tile { position: relative; text-align: left; font-size: 14px; padding: 8px 10px; border: 1px solid #333; border-left: 4px solid var(--fam); background: color-mix(in srgb, var(--fam) 12%, var(--panel)); }
+  .tile.now { outline: 2px solid #fff; outline-offset: -1px; }
+  .tile.model::after { content: ''; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
+  .tile.ans { box-shadow: inset 0 0 0 2px var(--ok); }
+  .legend { color: var(--dim); font-size: 13px; margin-bottom: 10px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  @media (min-width: 1450px) { .cols.withmap { grid-template-columns: minmax(0, 1fr) 430px; } }
+  .maphead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .maphead button { font-size: 13px; padding: 3px 9px; }
+  .mapwrap { position: relative; }
+  #map { width: 100%; aspect-ratio: 1; background: var(--panel); border-radius: 6px; display: block; cursor: grab; }
+  #map.drag { cursor: grabbing; }
+  #tip { position: absolute; pointer-events: none; background: #000d; border: 1px solid #444; border-radius: 4px; padding: 3px 7px; font-size: 13px; white-space: nowrap; }
+  #mapinfo h3 { font-size: 13px; color: var(--dim); font-weight: 600; margin: 10px 0 4px; }
+  .barrow { display: grid; grid-template-columns: 150px 1fr 42px; gap: 8px; align-items: center; font-size: 13px; margin: 2px 0; }
+  .barrow span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .barrow i { display: block; height: 8px; border-radius: 4px; background: var(--fam, var(--acc)); }
+  .barrow span:last-child { text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+  #mBuren { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  #mBuren li { padding: 4px 6px; border-radius: 4px; cursor: pointer; display: flex; gap: 6px; }
+  #mBuren li:hover, #mBuren li.hl { background: #2a2a2a; }
+  #mBuren li span { color: var(--dim); }
+  #mBuren li b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
   input { font: inherit; width: 100%; background: var(--panel); color: var(--fg); border: 1px solid #3a3a3a; border-radius: 6px; padding: 7px 12px; }
   input:focus { outline: 2px solid var(--acc); }
   #search { position: fixed; inset: 10% 25% auto; background: #181818; border: 2px solid var(--acc); border-radius: 8px; padding: 12px; z-index: 9; }
@@ -71,7 +101,8 @@
 <div class="wrap">
   <aside><ul id="list"></ul></aside>
   <main>
-    <section id="track" hidden>
+    <section id="track" hidden><div class="cols" id="cols"><div class="player">
+      <div id="round" hidden></div>
       <div class="code" id="code"></div>
       <div class="file" id="file"></div>
       <div class="hint" id="reden"></div>
@@ -84,9 +115,23 @@
         <tr><th>model</th><td id="modG"></td><td id="modE"></td></tr>
         <tr class="answer"><th>answer</th><td id="ansG"></td><td id="ansE"></td></tr>
       </table>
-      <div id="ehint"></div>
+      <div id="ebtns"></div>
+      <div id="panel" hidden></div>
+      <div id="grid"></div>
+      <div class="legend">white outline = now · blue dot = model · green = your answer. Click a genre, then its subfolder or energy: the last click saves.</div>
       <input id="note" placeholder="N = note (Enter/Esc to return)">
-    </section>
+    </div>
+    <div id="mapbox" hidden>
+      <div class="maphead"><b>Map</b><button id="mapmode">kleur: genre</button></div>
+      <div class="mapwrap"><canvas id="map"></canvas><div id="tip" hidden></div></div>
+      <div class="hint">scroll = zoom · drag = pan · double-click = whole map</div>
+      <div id="mapinfo">
+        <h3>Model thinks</h3><div id="mGenre"></div>
+        <h3>Energy</h3><div id="mEnergy"></div>
+        <h3>Sounds most like</h3><ul id="mBuren"></ul>
+      </div>
+      <div class="hint" id="mapDate"></div>
+    </div></div></section>
     <section id="finished" hidden><p class="code" id="finText"></p><p>Backspace goes back to the last track. Click any track on the left to change it.</p></section>
   </main>
 </div>
@@ -234,6 +279,8 @@ async function refresh() {
     info = new Map();
     for (const r of parseCSV(await readText(dir, '_training.csv') || '')) { if (r.code) info.set(r.code, r); if (r.bestand) info.set(r.bestand, r); }
     const fromFile = parseCSV(await readText(dir, OUT) || '');
+    try { kaart = JSON.parse(await readText(dir, '_kaart.json') || 'null'); if (!Array.isArray(kaart?.bibliotheek)) kaart = null; }
+    catch { kaart = null; }  // missing or half-written file: hide the map until the next refresh
     // Never drop answers that are only in memory: a failed save, or a save queued while we were reading.
     if (!saveFailed && seq === saveSeq) answers = new Map(fromFile.map(r => [r.bestand, r]));
     if (!libLoaded) genres = [...new Set([...info.values()].flatMap(r => [r.nu_genre, r.model_genre]).filter(Boolean))].sort(sortKey);
@@ -295,11 +342,14 @@ function show(reset) {
   }
   meta = info.get(t.code) || info.get(t.path) || {};
   const a = answers.get(t.path);
-  if (reset) {
+  if (reset || !cur.genre) {  // also when a refresh brings a "now" for a track I haven't answered yet
     cur = { genre: a?.genre ?? meta.nu_genre ?? '', energie: en(a?.energie ?? meta.nu_energie) };
     if (flat(cur.genre)) cur.energie = '';
-    $('note').value = a?.opmerking ?? '';
   }
+  if (reset) { $('note').value = a?.opmerking ?? ''; closePanel(); }
+  const r = roundInfo();
+  $('round').hidden = !r; $('round').textContent = r ? `Genre round: ${r.name}, ${r.n} tracks` : '';
+  $('ebtns').classList.toggle('big', !!r);  // in a genre round, energy is what I mostly judge
   $('code').textContent = t.code || '—';
   $('file').textContent = t.path;
   $('reden').textContent = meta.reden || '';
@@ -313,8 +363,172 @@ function render() {
   $('ansG').textContent = g || '(press G)';
   $('ansE').textContent = need ? 'press 1/2/3' : cur.energie ? eName(g, cur.energie) : '-';
   $('ansE').className = need ? 'need' : '';
-  $('ehint').textContent = energyNames[g] ? Object.values(energyNames[g]).join('  ·  ') : flat(g) ? 'no energy folders' : '';
+  // Energy buttons for the answer's genre: real folder names; a click saves and goes to the next track.
+  const eb = $('ebtns'); eb.innerHTML = '';
+  const names = energyNames[g] || (!libLoaded && g && !/^[XV]$/.test(g) ? ENERGY : null);
+  if (names) for (const [n, name] of Object.entries(names)) {
+    const b = document.createElement('button'); b.textContent = name; b.className = cur.energie === n ? 'sel' : '';
+    b.onclick = () => commit(g, n); eb.append(b);
+  } else eb.textContent = flat(g) ? 'no energy folders' : '';
+  renderGrid(); mapShow();
 }
+
+// ---- genre grid: tiles per top folder, coloured by family ----
+const FAMILY = { '01': '#f4a261', '08': '#f4a261', '02': '#e5484d', '07': '#e5484d', '07b': '#e5484d', '03': '#adb5bd', '04': '#adb5bd', '05': '#adb5bd',
+                 '06': '#4cc9f0', '09': '#4cc9f0', '10': '#90be6d', '12': '#90be6d', '13': '#90be6d', '14': '#2ec4b6', '11': '#777' };
+const topOf = g => (g || '').split('/')[0], codeOf = g => g.split(' ')[0];
+function renderGrid() {
+  const grid = $('grid'); grid.innerHTML = '';
+  if (!tracks[i]) return;
+  const now = topOf(meta.nu_genre), mod = topOf(meta.model_genre), ans = topOf(cur.genre);
+  for (const t of [...new Set(genres.map(topOf)), 'X', 'V']) {
+    const b = document.createElement('button');
+    b.textContent = t === 'X' ? 'X  Nakijken' : t === 'V' ? 'V  Verwijderen' : t;
+    b.className = 'tile' + (t === now ? ' now' : '') + (t === mod ? ' model' : '') + (t === ans ? ' ans' : '');
+    b.style.setProperty('--fam', { X: 'var(--warn)', V: 'var(--bad)' }[t] || FAMILY[codeOf(t)] || '#666');
+    b.onclick = () => tile(t); grid.append(b);
+  }
+}
+function tile(t) {
+  if (t === 'X' || t === 'V') return commit(t, '');
+  const subs = genres.filter(g => g.startsWith(t + '/'));
+  if (subs.length) return openPanel(t, subs.map(s => [s.split('/').pop(), () => chooseGenre(s)]));
+  chooseGenre(t);
+}
+function chooseGenre(g) {
+  closePanel();
+  if (needsE(g)) { pick(g); return openPanel(g, Object.entries(energyNames[g]).map(([n, name]) => [name, () => commit(g, n)])); }
+  if (flat(g)) return commit(g, '');
+  pick(g);  // no library loaded: genre is set, energy via 1/2/3 or the buttons, then Enter
+}
+function openPanel(title, items) {
+  const p = $('panel'); p.innerHTML = ''; p.hidden = false;
+  const b = document.createElement('b'); b.textContent = title; p.append(b);
+  for (const [label, fn] of items) { const x = document.createElement('button'); x.textContent = label; x.onclick = fn; p.append(x); }
+  const c = document.createElement('button'); c.textContent = 'Esc'; c.onclick = closePanel; p.append(c);
+}
+function closePanel() { $('panel').hidden = true; }
+
+// Genre round: most tracks in _Luisteren come from one genre (reden "genre-ronde 03 ...").
+const codeName = k => {
+  const [num, sub] = k.split('-'), t = [...new Set(genres.map(topOf))].find(g => codeOf(g) === num);
+  if (!t) return k;
+  return (sub && genres.find(g => g.startsWith(t + '/') && g.split('/')[1].toLowerCase().startsWith(sub.toLowerCase()))) || t;
+};
+function roundInfo() {
+  const ks = tracks.map(t => ((info.get(t.code) || info.get(t.path) || {}).reden || '').match(/^genre-ronde (\S+)/)?.[1]).filter(Boolean);
+  const count = {}; ks.forEach(k => count[k] = (count[k] || 0) + 1);
+  const [k, n] = Object.entries(count).sort((a, b) => b[1] - a[1])[0] || [];
+  return k && n >= tracks.length / 2 ? { name: codeName(k), n } : null;
+}
+
+// ---- map panel, fed by _kaart.json from the sorter (t-SNE of the fingerprints, x/y in 0-100) ----
+let kaart = null, view = { cx: 50, cy: 50, z: 1 }, mapMode = 'genre', hl = null, hover = null, centredOn = null, dragFrom = null;
+const ECOL = { 1: '#4ea8de', 2: '#f4a261', 3: '#e5484d' };
+const famCol = code => FAMILY[String(code).split('-')[0]] || '#777';  // same colours as the genre tiles
+const gName = code => kaart?.genres?.[code] || code;
+const lvlName = (code, e) => e ? eName(gName(code), e) : 'no levels';
+const mapTrack = () => tracks[i] && kaart?.luister?.[tracks[i].code];
+function mapFocus() {  // genre whose energy the map and bars show: "now", else the model's top genre
+  const m = mapTrack(), inv = Object.fromEntries(Object.entries(kaart?.genres || {}).map(([c, p]) => [p, c]));
+  return inv[meta.nu_genre] || inv[cur.genre] || m?.genre_kans?.[0]?.[0];
+}
+function mapShow() {
+  const on = !!kaart && !!tracks[i];
+  $('mapbox').hidden = !on; $('cols').classList.toggle('withmap', on);
+  if (!on) return;
+  const m = mapTrack(), focus = mapFocus();
+  if (m && centredOn !== tracks[i].code) { view.cx = m.x; view.cy = m.y; centredOn = tracks[i].code; hl = null; }
+  const bars = (el, rows) => {
+    el.innerHTML = '';
+    for (const [label, p, col] of rows) {
+      const r = document.createElement('div'); r.className = 'barrow';
+      const a = document.createElement('span'), w = document.createElement('span'), bar = document.createElement('i'), b = document.createElement('span');
+      a.textContent = label; a.title = label; bar.style.width = Math.round(p * 100) + '%'; if (col) bar.style.setProperty('--fam', col);
+      b.textContent = Math.round(p * 100) + '%'; w.append(bar); r.append(a, w, b); el.append(r);
+    }
+    if (!rows.length) el.textContent = m ? '-' : 'This track is not on the map yet (run the sorter\'s kaart).';
+  };
+  bars($('mGenre'), (m?.genre_kans || []).slice(0, 3).map(([c, p]) => [gName(c), p, famCol(c)]));
+  const ek = m?.energie_kans?.[focus] ? [focus, m.energie_kans[focus]] : m?.energie_kans?.[m.genre_kans?.[0]?.[0]] ? [m.genre_kans[0][0], m.energie_kans[m.genre_kans[0][0]]] : null;
+  bars($('mEnergy'), ek ? ek[1].map(([e, p]) => [lvlName(ek[0], e), p, ECOL[e]]) : []);
+  const ul = $('mBuren'); ul.innerHTML = '';
+  (m?.buren || []).forEach(([naam, code, e, sim], k) => {
+    const li = document.createElement('li'), b = document.createElement('b'), s = document.createElement('span');
+    b.textContent = naam; b.title = naam; s.textContent = `${gName(code)} · ${lvlName(code, e)} · ${Math.round(sim * 100)}%`;
+    li.className = hl?.buur === k ? 'hl' : ''; li.append(b, s);
+    li.onclick = () => { const j = kaart.bibliotheek.findIndex(p => p[4] === naam && p[2] === code); hl = { buur: k, j }; mapShow(); };
+    ul.append(li);
+  });
+  $('mapDate').textContent = kaart.gemaakt ? 'map from ' + kaart.gemaakt.replace('T', ' ').slice(0, 16) : '';
+  $('mapmode').textContent = 'kleur: ' + mapMode;
+  drawMap();
+}
+function mapScale(c) { return c.width / 100 * view.z * 0.94; }
+const toScreen = (c, x, y) => { const s = mapScale(c); return [(x - view.cx) * s + c.width / 2, (y - view.cy) * s + c.height / 2]; };
+function drawMap() {
+  const c = $('map'), w = Math.round(c.clientWidth * devicePixelRatio);
+  if (!kaart || !w) return;
+  if (c.width !== w) { c.width = w; c.height = w; }
+  const g = c.getContext('2d'), d = devicePixelRatio, r = Math.max(1.8, 1.4 * Math.sqrt(view.z)) * d, focus = mapFocus();
+  g.clearRect(0, 0, c.width, c.height);
+  const dot = (p, col) => { const [x, y] = toScreen(c, p[0], p[1]); g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  if (mapMode === 'genre') kaart.bibliotheek.forEach(p => dot(p, famCol(p[2])));
+  else {  // energy: the focus genre in low/mid/peak colours, everything else faded
+    kaart.bibliotheek.forEach(p => p[2] !== focus && dot(p, '#333'));
+    kaart.bibliotheek.forEach(p => p[2] === focus && dot(p, ECOL[p[3]] || '#999'));
+  }
+  const ring = (x, y, rad, col, lw) => { g.strokeStyle = col; g.lineWidth = lw * d; g.beginPath(); g.arc(x, y, rad, 0, 7); g.stroke(); };
+  const open = new Set(tracks.filter(t => !isDone(t)).map(t => t.code));
+  for (const [code, p] of Object.entries(kaart.luister || {})) if (code !== tracks[i]?.code && open.has(code)) ring(...toScreen(c, p.x, p.y), 3.5 * d, '#fff', 1);
+  const m = mapTrack();
+  if (m) {
+    const [x, y] = toScreen(c, m.x, m.y);
+    if (hl?.j >= 0) {
+      const [hx, hy] = toScreen(c, kaart.bibliotheek[hl.j][0], kaart.bibliotheek[hl.j][1]);
+      g.strokeStyle = '#ffd166'; g.lineWidth = d; g.beginPath(); g.moveTo(x, y); g.lineTo(hx, hy); g.stroke();
+      ring(hx, hy, 7 * d, '#ffd166', 2);
+    }
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 6 * d, 0, 7); g.fill();
+    ring(x, y, 11 * d, '#4fc3f7', 2.5);
+  }
+  if (hover) {
+    const tip = $('tip'); tip.hidden = false; tip.textContent = hover.text;
+    tip.style.left = Math.min(hover.sx + 12, c.clientWidth - tip.offsetWidth - 4) + 'px'; tip.style.top = hover.sy + 12 + 'px';
+  } else $('tip').hidden = true;
+}
+function nearest(c, sx, sy) {  // closest point within 8 px of the mouse
+  let best = null, bd = (8 * devicePixelRatio) ** 2;
+  const test = (x, y, text) => { const [px, py] = toScreen(c, x, y), dd = (px - sx) ** 2 + (py - sy) ** 2; if (dd < bd) { bd = dd; best = text; } };
+  kaart.bibliotheek.forEach(p => test(p[0], p[1], `${p[4]} · ${gName(p[2])} · ${lvlName(p[2], p[3])}`));
+  for (const [code, p] of Object.entries(kaart.luister || {})) test(p.x, p.y, `${code} (in _Luisteren)`);
+  return best;
+}
+$('map').onwheel = e => {
+  e.preventDefault();
+  const c = e.target, s0 = mapScale(c), mx = e.offsetX * devicePixelRatio, my = e.offsetY * devicePixelRatio;
+  const x = (mx - c.width / 2) / s0 + view.cx, y = (my - c.height / 2) / s0 + view.cy;  // data point under the mouse stays put
+  view.z = Math.min(40, Math.max(0.5, view.z * (e.deltaY < 0 ? 1.25 : 0.8)));
+  const s1 = mapScale(c); view.cx = x - (mx - c.width / 2) / s1; view.cy = y - (my - c.height / 2) / s1;
+  drawMap();
+};
+$('map').onmousedown = e => { dragFrom = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; e.target.classList.add('drag'); };
+addEventListener('mouseup', () => { dragFrom = null; $('map').classList.remove('drag'); });
+$('map').onmousemove = e => {
+  const c = e.target;
+  if (dragFrom) {
+    const s = mapScale(c) / devicePixelRatio;
+    view.cx = dragFrom.cx - (e.clientX - dragFrom.x) / s; view.cy = dragFrom.cy - (e.clientY - dragFrom.y) / s; hover = null;
+  } else {
+    const text = nearest(c, e.offsetX * devicePixelRatio, e.offsetY * devicePixelRatio);
+    hover = text ? { text, sx: e.offsetX, sy: e.offsetY } : null;
+  }
+  drawMap();
+};
+$('map').onmouseleave = () => { hover = null; drawMap(); };
+$('map').ondblclick = () => { view = { cx: 50, cy: 50, z: 1 }; drawMap(); };
+$('mapmode').onclick = () => { mapMode = mapMode === 'genre' ? 'energie' : 'genre'; mapShow(); };
+addEventListener('resize', drawMap);
 function renderList() {
   const ul = $('list'); ul.innerHTML = '';
   const head = txt => { const li = document.createElement('li'); li.className = 'head'; li.textContent = txt; ul.append(li); };
@@ -534,11 +748,11 @@ addEventListener('keydown', e => {
     k: skim,
     Enter: () => commit(cur.genre, cur.energie),
     m: () => meta.model_genre ? commit(meta.model_genre, meta.model_energie) : status('No model suggestion for this track.'),
-    g: () => t && openSearch(), '/': () => t && openSearch(),
+    g: () => t && openSearch(), '/': () => t && openSearch(), Escape: closePanel,
     1: () => setE('1'), 2: () => setE('2'), 3: () => setE('3'),
     n: () => t && $('note').focus(),
     x: () => commit('X', ''),  // not sure: Claude Desktop leaves these for later
-    v: () => commit('V', ''),  // verwijderen: wrong download or junk; Claude Desktop removes it
+    v: () => commit('V', ''),  // verwijderen: processing sets it aside in '_Verwijderen (mag weg)', never deletes
     Backspace: back,
     s: () => { if (!t) return; const n = nextOpen(i); n === i ? status('This is the only open track.') : visit(n); },
   }[k];

@@ -1,0 +1,23 @@
+# Copies a snapshot of the live sorter (on the USB library) into this repo and prints what changed.
+# Only the files listed here are copied: never fingerprints, models, CSV, JSON or TXT (private data).
+param([string]$Src = (Join-Path $env:USERPROFILE 'Music\USB\_Niet-muziek\_sorteer-tool'))
+$ErrorActionPreference = 'Stop'
+$repo = $PSScriptRoot
+$copy = @(
+  @('sorteer.py', 'sorter'), @('energie_features.py', 'sorter'), @('training_verwerk.py', 'sorter'), @('sorteer-oud.py', 'sorter'),
+  @('portfolio\maak_figuren.py', 'sorter\portfolio'), @('portfolio\batch_effect.py', 'sorter\portfolio'), @('portfolio\energie_test.py', 'sorter\portfolio')
+)
+$copy += Get-ChildItem (Join-Path $Src 'portfolio\*.png') | ForEach-Object { , @("portfolio\$($_.Name)", 'docs\img') }
+$changed = 0
+foreach ($c in $copy) {
+  $from = Join-Path $Src $c[0]; $dir = Join-Path $repo $c[1]; $to = Join-Path $dir (Split-Path $c[0] -Leaf)
+  if (-not (Test-Path $from)) { Write-Warning "missing: $($c[0])"; continue }
+  New-Item -ItemType Directory -Force $dir | Out-Null
+  $old = if (Test-Path $to) { (Get-FileHash $to).Hash } else { $null }
+  if ($old -ne (Get-FileHash $from).Hash) {
+    Copy-Item $from $to
+    Write-Host ($(if ($old) { 'updated ' } else { 'new     ' }) + "$($c[1])\$(Split-Path $c[0] -Leaf)")
+    $changed++
+  }
+}
+Write-Host "$changed file(s) changed."
