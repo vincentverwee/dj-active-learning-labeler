@@ -307,10 +307,25 @@ def leer(quiet=False):
     fs = set(files)
     gone = {p: v for p, v in lib.items() if p not in fs}
     lib = {p: v for p, v in lib.items() if p in fs}
+    relinked = 0
+    # hernoemd of verplaatst (app, hernoemen, sorteerder): via het log terug naar de oude naam
+    terug = {}
+    for r in log_rows():
+        terug[r['nieuw pad']] = r['oud pad']
+    inb = _load(INBOX_FP)
+    for p in files:
+        if p in lib:
+            continue
+        q, n = p, 0
+        while q in terug and n < 30:
+            q = terug[q]; n += 1
+            if q in gone or q in inb:
+                lib[p] = gone.pop(q) if q in gone else inb[q]
+                relinked += 1
+                break
     by_name = collections.defaultdict(list)
     for p, v in gone.items():
         by_name[os.path.basename(p)].append(v)
-    relinked = 0
     for p in files:                                  # zelf verplaatst -> zelfde bestandsnaam, nieuwe map
         if p not in lib and by_name.get(os.path.basename(p)):
             lib[p] = by_name[os.path.basename(p)].pop()
@@ -795,7 +810,15 @@ def undo(run=None):
     if not log:
         print('leeg log')
         return
-    run = run or log[-1]['run']
+    if not run:
+        # laatste run die zelf geen undo is en die nog niet door de app is teruggezet
+        al_terug = {r['run'][len('undo-'):] for r in log if r['run'].startswith('undo-')}
+        kandidaten = [r['run'] for r in log if not r['run'].startswith('undo-') and r['run'] not in al_terug]
+        if not kandidaten:
+            print('niets om terug te zetten'); return
+        run = kandidaten[-1]
+    elif any(r['run'] == 'undo-' + run for r in log):
+        print(f'run {run} is al teruggezet in de app (undo-{run}) - niets gedaan'); return
     todo = [r for r in log if r['run'] == run]
     done, n = set(), 0
     for i, r in reversed(list(enumerate(todo))):

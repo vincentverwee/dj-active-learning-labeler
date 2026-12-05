@@ -3,11 +3,11 @@
 A sorter that learns how I file my DJ library by ear, and only asks me about the tracks it
 isn't sure of.
 
-![Map of my DJ library](docs/img/library-map.png)
+![Labelled map of my DJ library](docs/img/library-map-labeled.png)
 
-*1,625 tracks from my DJ library. Each dot is a track, placed by its 3,686-number audio
-fingerprint (musicnn + Discogs-EffNet, projected to 2D with t-SNE) and coloured by the folder I
-sorted it into.*
+*1,676 tracks from my DJ library, placed by their audio fingerprint (musicnn + Discogs-EffNet,
+t-SNE) and coloured by the folder I sorted them into. The labels explain why each cluster
+forms.*
 
 ## The problem
 
@@ -60,7 +60,7 @@ Details: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Results
 
-**Genre accuracy: 70.2%**, 5-fold cross-validation, 1,625 tracks. DJ sets are left out,
+**Genre accuracy: 72.8%**, 5-fold cross-validation, 1,676 tracks. DJ sets are left out,
 because that folder is sorted by length, not by sound.
 
 ![Genre confusion matrix](docs/img/confusion-matrix.png)
@@ -71,11 +71,14 @@ because that folder is sorted by length, not by sound.
 | Accuracy, most confident 30% | 91% | 95% |
 | Auto-accepted when my label is right | 79% | 83% |
 
-It went from 69.1% (after the first 60 labels) to 69.2% (batch effect fixed) to 70.2% (after
-six genre rounds).
+The library has since grown to 1,676 tracks, Hardgroove from 12 to 80: 72.8%.
 
-Strongest genres: Reggae & Dub 97%, Downtempo 90%, Techno 84%, 90s Rave 81%. Hardgroove has
-only 12 tracks, too few to judge.
+Strongest genres: Reggae & Dub 99%, Downtempo 90%, Techno 84%, 90s Rave 83%, Meezingers 81%,
+Hardgroove 78%.
+
+Known confusions: Acid → Techno 47%, D&B → Downtempo 31%, UK Garage ↔ Bassline ~20%, Feest
+and Remixes 31% (party folders = crowd moment, not one sound). Leftfield has only 22 tracks,
+too few to judge.
 
 All tables: [docs/results.md](docs/results.md). What I tried, in order:
 [docs/experiments.md](docs/experiments.md).
@@ -85,13 +88,12 @@ All tables: [docs/results.md](docs/results.md). What I tried, in order:
 t-SNE keeps neighbours together; the axes and the distances between far-apart clusters mean
 nothing.
 
-- Techno is on top, with Acid and Hardgroove mixed in: the model hears acid as techno with a
-  303 line (Acid → Techno 56%).
-- The party zone (Eurodance, Remixes, Feest) overlaps, because those folders are about the
-  moment in the night, not only about sound.
-- Trance flows into 90s Rave. UK Garage and Bassline share a cluster. House is the band in the
-  middle, and the sing-alongs cluster as "songs".
-- Downtempo sits with Leftfield and calm Drum & Bass (D&B → Downtempo 30%).
+- Acid sits inside Techno (Acid → Techno 47%); Hardgroove (80 tracks) forms its own cluster
+  next to it.
+- The party folders (Eurodance, Remixes, Feest) overlap: they describe a moment in the night,
+  not one sound.
+- The tight trance group is modern uplifting Extended Mixes; older trance spreads through the
+  middle towards 90s Rave.
 - Reggae & Dub is completely separate.
 
 ## Story: debugging a batch effect
@@ -106,9 +108,9 @@ processing.
 ![Batch effect before and after](docs/img/batch-effect.png)
 
 After re-fingerprinting the 82 tracks, the fake cluster disappeared and they moved back among
-their own genres. Genre accuracy barely changed (69.1% → 69.2%): the artifact distorted the
-map more than the classifier. The small clump left over is real: DJ Shadow alternate takes of
-the same songs.
+their own genres; the labelled map at the top is the "after" picture. Genre accuracy barely
+changed (69.1% → 69.2%): the artifact distorted the map more than the classifier. The small
+clump left over is real: DJ Shadow alternate takes of the same songs.
 
 ## Story: energy levels and label leakage
 
@@ -273,7 +275,7 @@ TODO (after the first run): match rate per genre.
   which sound alone cannot fully capture.
 - Energy is more a sliding scale than three boxes; most energy errors are one level off.
 - My own labels are noisy too: some choices are "vibe".
-- Small classes (Hardgroove 12 tracks, Leftfield 23) give unreliable per-class numbers.
+- Small classes (Leftfield 22 tracks, Acid 30) give unreliable per-class numbers.
 - Everything is measured on one library.
 
 ## What I learned
