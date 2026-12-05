@@ -222,10 +222,10 @@
 </div>
 
 <footer id="keys">
-  <span><kbd>Space</kbd> play/pause</span><span data-in="labeler none"><kbd>←</kbd><kbd>→</kbd> ±10s</span><span data-in="labeler none"><kbd>↑</kbd><kbd>↓</kbd> ±25% (they don't scroll)</span><span><kbd>K</kbd> skim</span>
+  <span><kbd>Space</kbd> play/pause</span><span data-in="labeler none"><kbd>←</kbd><kbd>→</kbd> or <kbd>Q</kbd><kbd>D</kbd> ±10s</span><span data-in="labeler none"><kbd>↑</kbd><kbd>↓</kbd> or <kbd>Z</kbd><kbd>S</kbd> ±25% (they don't scroll)</span><span><kbd>K</kbd> skim</span>
   <span data-in="labeler"><kbd>Enter</kbd> keep current / accept suggestion (Inbox)</span><span data-in="labeler"><kbd>M</kbd> take suggestion</span><span data-in="labeler"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> energy</span><span data-in="labeler"><kbd>G</kbd>/<kbd>/</kbd> genre search</span>
-  <span data-in="labeler"><kbd>X</kbd> decide later (unmark)</span><span data-in="labeler"><kbd>V</kbd>/<kbd>Del</kbd> delete (DEL)</span><span data-in="labeler"><kbd>S</kbd> skip (Trainer, Inbox)</span><span data-in="labeler"><kbd>Backspace</kbd> back (Trainer)</span><span data-in="labeler"><kbd>Esc</kbd> close</span>
-  <span data-in="compare"><kbd>←</kbd> A · <kbd>→</kbd> B · <kbd>↓</kbd> about the same</span><span data-in="compare"><kbd>↑</kbd> flip A/B</span><span data-in="compare"><kbd>S</kbd> skip</span><span data-in="compare"><kbd>Backspace</kbd> undo last answer</span>
+  <span data-in="labeler"><kbd>X</kbd> decide later (unmark)</span><span data-in="labeler"><kbd>V</kbd>/<kbd>Del</kbd> delete (DEL)</span><span data-in="labeler"><kbd>E</kbd> skip (Trainer, Inbox)</span><span data-in="labeler"><kbd>Backspace</kbd>/<kbd>A</kbd> back (Trainer)</span><span data-in="labeler"><kbd>Esc</kbd> close</span>
+  <span data-in="compare"><kbd>←</kbd>/<kbd>Q</kbd> A · <kbd>→</kbd>/<kbd>D</kbd> B · <kbd>↓</kbd>/<kbd>S</kbd> about the same</span><span data-in="compare"><kbd>↑</kbd>/<kbd>Z</kbd> flip A/B</span><span data-in="compare"><kbd>E</kbd> skip</span><span data-in="compare"><kbd>Backspace</kbd>/<kbd>A</kbd> undo last answer</span>
   <span><kbd>R</kbd>/<kbd>F5</kbd> refresh</span><span><kbd>?</kbd> hide keys</span>
 </footer>
 
@@ -965,7 +965,7 @@ function pickPair(ts, fit, done = new Set(), rnd = Math.random) {
   return null;
 }
 // Session plan: in every 5 one random pair at a random place; about 1 in 10 a retest (blind) of a pair answered 3+ days ago
-function buildCompare(size = 20, rnd = Math.random) {
+function buildCompare(size = 50, rnd = Math.random) {
   const out = []; let slot = 0, rslot = -1;
   for (let k = 0; k < size; k++) {
     if (k % 5 === 0) slot = Math.floor(rnd() * 5);
@@ -1072,8 +1072,8 @@ function cmpRender(reveal) {
       el('b', { textContent: 'Compare · ' + G[g].pad }), el('span', { className: 'big', textContent: `${cs.k + 1} / ${cs.types.length}` })),
     el('div', { className: 'ask', textContent: g === '04' ? 'Which has more percussion?' : 'Which has more energy?' }),
     el('div', { className: 'cmpgrid' }, side(p.a, 'A'), side(p.b, 'B')),
-    el('div', { className: 'filters' }, ...[['← A', 'A'], ['↓ about the same', 'same'], ['B →', 'B'], ['S skip', 'skip']].map(([l, r]) => el('button', { textContent: l, onclick: () => cmpAnswer(r) }))),
-    el('p', { className: 'hint', textContent: '↑ flips A/B at the same spot after the drop · S = unsure or wrong genre · Backspace undoes the last answer · any key skips the reveal' }));
+    el('div', { className: 'filters' }, ...[['← A', 'A'], ['↓ about the same', 'same'], ['B →', 'B'], ['E skip', 'skip']].map(([l, r]) => el('button', { textContent: l, onclick: () => cmpAnswer(r) }))),
+    el('p', { className: 'hint', textContent: 'Z/Q/S/D work like the arrows, A like Backspace · ↑ flips A/B at the same spot after the drop · E = unsure or wrong genre · Backspace/A undoes the last answer · any key skips the reveal' }));
   renderKeys();
 }
 function cmpSummary() {
@@ -1095,7 +1095,7 @@ function cmpOverview(box, rows) {
   const c = tr.cmp, st = cmpStats(rows), R = lib.rapport || {}, gr = lib.grenzen || {};
   const row = (...cells) => el('tr', {}, ...cells.map((x, i) => el(i ? 'td' : 'th', { textContent: x })));
   box.append(el('div', { className: 'chips' }, ...cmpGenres().map(g => chip(g, c.genres.has(g), () => { c.genres.has(g) ? c.genres.delete(g) : c.genres.add(g); renderCompare(); }, famCol(g)))),
-    el('div', { className: 'filters' }, el('button', { textContent: 'Start 20 pairs', onclick: cmpStart }), 'no chip = the genre with the fewest comparisons per track'),
+    el('div', { className: 'filters' }, el('button', { textContent: 'Start 50 pairs', onclick: cmpStart }), 'no chip = the genre with the fewest comparisons per track'),
     el('table', { style: 'max-width:620px' }, row('genre', 'comparisons', 'tracks ≥ 3 / total', 'OOF R²', 'levels from'),
       ...cmpCounts(rows).map(x => row(G[x.g].pad, x.comps, `${x.n3} / ${x.total}`, gr[x.g]?.oof_r2 ?? '-', gr[x.g]?.actief ? 'scores' : 'old model'))),
     el('h3', { textContent: 'Honest numbers' }),
@@ -1406,12 +1406,13 @@ function skim() {  // 8 s at 20, 40, 60 and 80% of the track
 const eGenre = () => drill?.genre || L.big || L.cur?.genre;  // 1/2/3 apply to the open genre, else the round's, else the current one
 // a group drill (e.g. 01) is open: 1/2/3 would hit the folder's genre, not the group, so ask for the genre first
 const lvKey = n => drill && !drill.genre ? status(`Pick a genre in ${drill.title} first.`) : decide(eGenre(), n);
+const ZQSD = { z: 'ArrowUp', q: 'ArrowLeft', s: 'ArrowDown', d: 'ArrowRight', a: 'Backspace' };  // left hand = the arrows (WASD on azerty) + A = back; skip is on E
 addEventListener('keydown', e => {
   if (e.key === 'F5' && !e.ctrlKey) { e.preventDefault(); return load(); }  // Ctrl+F5 still reloads the page
   if (/INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  const k0 = e.key.length === 1 ? e.key.toLowerCase() : e.key, k = ZQSD[k0] || k0;
   if (view === 'trainer' && cs?.reveal) { e.preventDefault(); return cmpAdvance(); }  // any key skips the reveal
-  const ck = view === 'trainer' && cs?.pair && { ArrowLeft: () => cmpAnswer('A'), ArrowRight: () => cmpAnswer('B'), ArrowDown: () => cmpAnswer('same'), s: () => cmpAnswer('skip'), ArrowUp: cmpFlip, Backspace: cmpUndo }[k];
+  const ck = view === 'trainer' && cs?.pair && { ArrowLeft: () => cmpAnswer('A'), ArrowRight: () => cmpAnswer('B'), ArrowDown: () => cmpAnswer('same'), e: () => cmpAnswer('skip'), ArrowUp: cmpFlip, Backspace: cmpUndo }[k];
   if (ck) { e.preventDefault(); return ck(); }
   const act = {
     r: load, '?': () => localStorage[LS + 'keys'] = $('keys').hidden = !$('keys').hidden,
@@ -1423,7 +1424,7 @@ addEventListener('keydown', e => {
       Enter: () => decide(L.cur?.genre, L.cur?.niveau), m: () => decide(L.sug?.genre, L.sug?.niveau, true),
       1: () => lvKey('1'), 2: () => lvKey('2'), 3: () => lvKey('3'),
       x: () => decide('X', ''), v: () => decide('DEL', ''), Delete: () => decide('DEL', ''),
-      g: openSearch, '/': openSearch, Escape: () => { drill = null; renderLabeler(); }, s: () => L.skip?.(),
+      g: openSearch, '/': openSearch, Escape: () => { drill = null; renderLabeler(); }, e: () => L.skip?.(),
     }),
   }[k];
   if (act) { e.preventDefault(); act(); }
