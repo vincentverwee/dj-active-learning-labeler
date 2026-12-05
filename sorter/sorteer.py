@@ -367,8 +367,9 @@ def mens_labels():
 def _mens_write(rows):
     # one row per pad (the oldest): following moves can make two old rows point at the same new pad
     seen = set(); rows = [r for r in rows if not (r['pad'] in seen or seen.add(r['pad']))]
-    w = csv.DictWriter(open(MENS, 'w', newline='', encoding='utf-8-sig'), fieldnames=['pad', 'bron', 'datum'], delimiter=';')
-    w.writeheader(); w.writerows(rows)
+    with open(MENS, 'w', newline='', encoding='utf-8-sig') as f:   # closed: it is read again in the same run
+        w = csv.DictWriter(f, fieldnames=['pad', 'bron', 'datum'], delimiter=';')
+        w.writeheader(); w.writerows(rows)
 
 
 def mens_toevoegen(paden, bron):
@@ -377,6 +378,57 @@ def mens_toevoegen(paden, bron):
     d = datetime.date.today().isoformat()
     rows += [{'pad': p, 'bron': bron, 'datum': d} for p in paden if p not in have]
     _mens_write(rows)
+
+def volg(p, nieuw=None):
+    """huidige plek van een pad: volgt het log (oud -> nieuw) zolang het bestand er niet meer staat; None als weg"""
+    if nieuw is None:
+        nieuw = {r['oud pad']: r['nieuw pad'] for r in log_rows()}
+    n = 0
+    while not os.path.exists(os.path.join(ROOT, p)) and p in nieuw and n < 30:
+        p = nieuw[p]; n += 1
+    return p if os.path.exists(os.path.join(ROOT, p)) else None
+
+
+TESTSET = os.path.join(HERE, 'testset.csv')
+TEST_N = 60
+
+
+def testset():
+    """{huidig pad: (genre, niveau)} van de vaste testset: eigen labels waar nooit op getraind wordt.
+    Bestaat testset.csv niet, dan wordt ze één keer bevroren: 60 eigen labels met een niveau, verspreid over
+    genre x niveau (seed 0), random-kaart-antwoorden van de Unsure-tegel eerst. Labels zoals op dat moment."""
+    import random
+    nieuw = {r['oud pad']: r['nieuw pad'] for r in log_rows()}
+    if not os.path.exists(TESTSET):
+        G = genres()
+        mens = sorted(mens_labels())
+        uns = os.path.join(HERE, 'unsure_antwoorden.csv')
+        rnd = {volg(r['pad'], nieuw) for r in csv.DictReader(open(uns, encoding='utf-8-sig'), delimiter=';')
+               if r.get('source') == 'random'} if os.path.exists(uns) else set()
+        cel = collections.defaultdict(list)            # (genre, niveau) -> paden
+        for p in mens:
+            g, t = label(p, G)
+            if g and t and not g.startswith('11'):
+                cel[(g, t)].append(p)
+        R = random.Random(0)
+        for k in cel:
+            R.shuffle(cel[k]); cel[k].sort(key=lambda p: p not in rnd)   # random-kaarten vooraan, stabiel
+        kies, keys = [], sorted(cel)
+        while len(kies) < TEST_N and any(cel[k] for k in keys):
+            for k in keys:
+                if cel[k] and len(kies) < TEST_N:
+                    kies.append((cel[k].pop(0), *k))
+        d = datetime.date.today().isoformat()
+        with open(TESTSET, 'w', newline='', encoding='utf-8-sig') as f:     # closed before it is read back below
+            w = csv.writer(f, delimiter=';')
+            w.writerow(['pad', 'genre', 'niveau', 'datum']); w.writerows([(p, g, t[:1], d) for p, g, t in kies])
+    out = {}
+    for r in csv.DictReader(open(TESTSET, encoding='utf-8-sig'), delimiter=';'):
+        p = volg(r['pad'], nieuw)
+        if p:
+            out[p] = (r['genre'], r['niveau'])
+    return out
+
 
 def _mk(k, n):
     from sklearn.pipeline import make_pipeline
@@ -387,11 +439,13 @@ def _mk(k, n):
 
 
 def _train_data():
-    """G, rijen (pad, genre, niveau), X, y en per genre de energie-rijen + gewichten, zoals het model ze gebruikt"""
+    """G, rijen (pad, genre, niveau), X, y en per genre de energie-rijen + gewichten, zoals het model ze gebruikt.
+    De testset (testset.csv) zit er nooit in."""
     import numpy as np
     G = genres()
     lib = _load(LIB_FP)
-    rows = [(p, *label(p, G)) for p in lib]
+    test = testset()
+    rows = [(p, *label(p, G)) for p in lib if p not in test]
     rows = [r for r in rows if r[1]]
     X = np.stack([lib[p] for p, _, _ in rows])
     y = np.array([g for _, g, _ in rows])

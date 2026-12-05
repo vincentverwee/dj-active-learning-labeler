@@ -78,6 +78,11 @@
   .prog { height: 6px; background: var(--line); border-radius: 3px; margin: 6px 0; }
   .prog i { display: block; height: 100%; background: var(--ok); border-radius: 3px; }
   .roundhead { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+  .cmpgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
+  .cmpside { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .cmpside.on { border-color: var(--acc); }
+  .hist { display: flex; align-items: flex-end; gap: 1px; height: 60px; margin: 6px 0; max-width: 620px; }
+  .hist i { flex: 1; background: var(--fam); min-height: 1px; }
   .big { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
   /* labeling panel */
   #labeler { margin-top: 10px; }
@@ -175,6 +180,8 @@
     <aside id="trAside"><div class="mapwrap"><canvas id="trMap" class="map mini"></canvas></div><div id="trBars"></div></aside>
   </div>
   <div id="unPanel" hidden></div>
+  <div id="cmpPanel" hidden></div>
+  <div id="cmpRound" hidden></div>
   <div id="trSum" hidden></div>
 </section>
 
@@ -241,6 +248,8 @@ const LOG_HEAD = ['run', 'tijd', 'oud pad', 'nieuw pad', 'reden'], MENS_HEAD = [
 const UNSF = '_Niet-muziek/_sorteer-tool/unsure_antwoorden.csv', CONSF = '_Niet-muziek/_sorteer-tool/consistentie.csv';
 const UNS_HEAD = ['datum', 'pad', 'source', 'queue', 'nu_genre', 'nu_niveau', 'model_genre', 'model_niveau', 'genre', 'niveau'];
 const CONS_HEAD = ['datum', 'pad', 'oud_genre', 'oud_niveau', 'oud_datum', 'genre', 'niveau'];
+// Compare: every pair answer, append only (undo = an extra 'undo' row); read by vergelijk.py in appdata.py maak
+const VERGF = '_Niet-muziek/_sorteer-tool/vergelijkingen.csv', VERG_HEAD = ['datum', 'genre', 'pad_a', 'pad_b', 'result', 'source'];
 const TEST = /[?&](selftest|demo)/.test(location.search), LS = TEST ? 'dj-test-' : 'dj-';  // test runs never touch real marks/crates
 
 const $ = id => document.getElementById(id);
@@ -323,7 +332,8 @@ async function moveFile(from, toDir, name, exact) {
 
 // ---- data: _app/bibliotheek.json + _app/inbox.json (written by the sorter) ----
 let lib = null, inbox = null, libErr = '', inboxErr = '', G = {}, byId = new Map(), byPad = new Map(), loading = false;
-let answers = { mens: new Map(), uns: [], cons: [] };  // menselijke_labels pad -> datum, unsure_antwoorden.csv, consistentie.csv
+let answers = { mens: new Map(), uns: [], cons: [], verg: [] };  // menselijke_labels pad -> datum, unsure_antwoorden.csv, consistentie.csv, vergelijkingen.csv
+let moved = new Map();  // _verplaatslog.csv: old path -> new path, to follow answers to where the file is now
 const lvName = (g, n) => G[g]?.niveaus.find(s => s[0] === String(n)) || (n ? `${n} ${ENAME[n] || ''}` : '-');
 const gName = g => g === 'DEL' ? 'DEL (verwijderen)' : G[g]?.pad || g || '-';
 function targetDir(g, n) {
@@ -358,13 +368,14 @@ async function load() {
   if (!root || loading) return;
   loading = true; $('refresh').disabled = true; $('refresh').textContent = 'Refreshing…';
   try {
-    const [lt, it, logt, mt, ut, ct] = await Promise.all([LIBJ, INBJ, LOGF, MENSF, UNSF, CONSF].map(readText));
-    answers = { mens: new Map(parseCSV(mt || '').map(r => [r.pad, r.datum])), uns: parseCSV(ut || ''), cons: parseCSV(ct || '') };
+    const [lt, it, logt, mt, ut, ct, vt] = await Promise.all([LIBJ, INBJ, LOGF, MENSF, UNSF, CONSF, VERGF].map(readText));
+    answers = { mens: new Map(parseCSV(mt || '').map(r => [r.pad, r.datum])), uns: parseCSV(ut || ''), cons: parseCSV(ct || ''), verg: parseCSV(vt || '') };
     const parse = (txt, file) => { if (txt == null) return [null, `No ${file} in "${root.name}" yet.`]; try { return [JSON.parse(txt), '']; } catch (e) { return [null, `${file} can't be read (${e.message}). Maybe it is still being written: Refresh in a moment.`]; } };
     [lib, libErr] = parse(lt, LIBJ); [inbox, inboxErr] = parse(it, INBJ);
     G = lib?.genres || {};
     for (const x of Object.values(G)) x.niveaus ||= [];
     const log = parseCSV(logt || '');
+    moved = new Map(log.map(r => [r['oud pad'], r['nieuw pad']]));
     if (lib) replay(lib, log, false);
     if (inbox) { inbox.tracks.forEach(t => t.inbox = true); replay(inbox, log, true); }
     byId = new Map((lib?.tracks || []).map(t => [t.id, t]));
@@ -738,7 +749,7 @@ $('crCsv').onclick = () => saveFile(crate + '.csv', '\uFEFF' + 'nr;naam;pad;genr
   csvLines(['nr', 'naam', 'pad', 'genre', 'niveau', 'bpm', 'duur'], crateTracks().map((t, k) => ({ ...t, nr: k + 1, duur: t.duur ? fmt(t.duur * 60) : '' }))), 'text/csv');
 
 // ======== TRAINER ========
-const shuffle = a => { for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
+const shuffle = (a, rnd = Math.random) => { for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; } return a; };
 // Active-learning round: 20 most uncertain (spread over the levels), 10 from other genres the model links to this one, 10 random.
 function buildRound(tracks, code, niveaus, taken, size = { doubt: 20, other: 10, random: 10 }) {
   const pool = tracks.filter(t => !t.eigen && !taken(t.pad)), own = pool.filter(t => t.genre === code), used = new Set(), out = [];
@@ -819,7 +830,6 @@ function whyLine(it) {  // one line on why the model is unsure
 function renderUnsure() {
   $('trCards').hidden = true; const box = $('unPanel'), u = tr.unsure, q = unQueues(), qf = unFilter(q, u.genres);
   box.hidden = false; box.innerHTML = '';
-  const chip = (label, on, fn, col) => { const b = el('button', { className: 'chip' + (on ? ' on' : ''), textContent: label, onclick: fn }); b.style.setProperty('--fam', col || 'var(--acc)'); return b; };
   box.append(el('div', { className: 'roundhead' }, el('button', { textContent: '← genres', onclick: () => { tr.unsure = null; renderTrainer(); } }), el('b', { textContent: 'Unsure: the tracks the model is least sure about' })),
     el('div', { className: 'chips' }, ...[['mix', 'Mix (genre + energy)'], ['conflict', `Conflicts ${q.conflicts.length}`], ['genre', `Genre ${qf.genre.length}`], ['energy', `Energy ${qf.energy.length}`]]
       .map(([m, l]) => chip(l, u.mode === m, () => { u.mode = m; renderUnsure(); }))),
@@ -861,7 +871,239 @@ async function retestAnswer(t, m) {
   await appendCSV(CONSF, CONS_HEAD, [row]).catch(e => status('consistentie.csv not written: ' + e.message, true));
 }
 
-const tr = { code: null, title: null, unsure: null, retest: false, round: null, k: 0, res: [] };
+// ======== COMPARE: energy by pairs. Bradley-Terry per genre, the same fit as vergelijk.py (appdata.py maak) ========
+const PRIOR_SD = 2;  // weak prior (vergelijk.PRIOR_SD): after 3-5 comparisons your answers decide the score, not the old model
+const BT_Y = { A: 1, B: 0, same: .5 };
+// MAP Bradley-Terry with ties (same = half a win each), prior N(prior, sd^2) per track, coordinate Newton until converged.
+// obs: [[pad_a, pad_b, y]]. Returns [{s, se, n}] in the order of pads.
+function btFit(pads, prior, obs, sd = PRIOR_SD) {
+  const ix = new Map(pads.map((p, i) => [p, i])), s = Float64Array.from(prior), m = Float64Array.from(prior);
+  const h = new Float64Array(pads.length).fill(1 / sd ** 2), n = new Int32Array(pads.length), nb = pads.map(() => []);
+  for (const [a, b, y] of obs) { const i = ix.get(a), j = ix.get(b); if (i == null || j == null || i === j) continue; nb[i].push([j, y]); nb[j].push([i, 1 - y]); n[i]++; n[j]++; }
+  for (let it = 0; it < 200; it++) {
+    let big = 0;
+    for (let i = 0; i < pads.length; i++) {
+      let g = -(s[i] - m[i]) / sd ** 2, hh = 1 / sd ** 2;
+      for (const [j, y] of nb[i]) { const p = 1 / (1 + Math.exp(s[j] - s[i])); g += y - p; hh += p * (1 - p); }
+      s[i] += g / hh; h[i] = hh; big = Math.max(big, Math.abs(g / hh));
+    }
+    if (big < 1e-9) break;
+  }
+  return pads.map((_, i) => ({ s: s[i], se: 1 / Math.sqrt(h[i]), n: n[i] }));
+}
+const samePair = (x, r) => (x.pad_a === r.pad_a && x.pad_b === r.pad_b) || (x.pad_a === r.pad_b && x.pad_b === r.pad_a);
+const pairKey = (a, b) => [a, b].sort().join('|');
+// rows in order; an 'undo' row drops the last earlier row of that pair (vergelijk.lees). A retest is just another row.
+function vergApply(raw) {
+  const out = [];
+  for (const r of raw) {
+    if (r.result === 'undo') { const k = out.findLastIndex(x => samePair(x, r)); if (k >= 0) out.splice(k, 1); }
+    else if (r.result in BT_Y || r.result === 'skip') out.push(r);
+  }
+  return out;
+}
+function follow(p) { for (let n = 0; !byPad.has(p) && moved.has(p) && n < 30; n++) p = moved.get(p); return byPad.has(p) ? p : null; }
+// answers with their paths followed to where the files are now; only pairs still in the same genre
+const vergRows = () => vergApply(answers.verg).map(r => ({ ...r, pad_a: follow(r.pad_a), pad_b: follow(r.pad_b) }))
+  .filter(r => r.pad_a && r.pad_b && byPad.get(r.pad_a).genre === r.genre && byPad.get(r.pad_b).genre === r.genre);
+const cmpGenres = () => Object.keys(G).filter(c => G[c].niveaus.length >= 2).sort(sortKey);
+const eLevel = t => t?.oof_niveau?.length ? t.oof_niveau.reduce((s, [l, p]) => s + +l * p, 0) : +t?.niveau || null;  // old model: expected level
+// live scores for one genre; prior = old model's expected level (out-of-fold), centred
+function cmpFit(g, rows) {
+  const ts = lib.tracks.filter(t => t.genre === g && t.niveau), e = ts.map(t => eLevel(t) ?? 0), mu = e.reduce((a, b) => a + b, 0) / (e.length || 1);
+  const f = btFit(ts.map(t => t.pad), e.map(x => x - mu), rows.filter(r => r.genre === g && r.result in BT_Y).map(r => [r.pad_a, r.pad_b, BT_Y[r.result]]));
+  return { g, ts, fit: new Map(ts.map((t, i) => [t.pad, f[i]])) };
+}
+// Next pair: A = fewest comparisons (then highest SE), B = closest score for the joint uncertainty. While any track has < 3, none gets a 6th.
+function pickPair(ts, fit, done = new Set(), rnd = Math.random) {
+  const pool = ts.filter(t => !t.test), n = t => fit.get(t.pad).n, cap = Math.min(...pool.map(n)) < 3 ? 5 : Infinity, ok = pool.filter(t => n(t) < cap);
+  for (const A of shuffle(ok.slice(), rnd).sort((a, b) => n(a) - n(b) || fit.get(b.pad).se - fit.get(a.pad).se)) {
+    const fa = fit.get(A.pad); let best = null, bv = Infinity;
+    for (const B of ok) {
+      if (B === A || done.has(pairKey(A.pad, B.pad))) continue;
+      const fb = fit.get(B.pad), v = Math.abs(fa.s - fb.s) / Math.hypot(fa.se, fb.se);
+      if (v < bv) { bv = v; best = B; }
+    }
+    if (best) return [A, best];
+  }
+  return null;
+}
+// Session plan: in every 5 one random pair at a random place; about 1 in 10 a retest (blind) of a pair answered 3+ days ago
+function buildCompare(size = 20, rnd = Math.random) {
+  const out = []; let slot = 0, rslot = -1;
+  for (let k = 0; k < size; k++) {
+    if (k % 5 === 0) slot = Math.floor(rnd() * 5);
+    if (k % 10 === 0) rslot = k + Math.floor(rnd() * 10);
+    out.push(k % 5 === slot ? 'random' : k === rslot ? 'retest' : 'uncertain');
+  }
+  return out;
+}
+const daysAgo = d => new Date(Date.now() - d * 864e5).toLocaleString('sv-SE').slice(0, 10);
+const retestPairs = (rows, cut) => rows.filter(r => r.source !== 'retest' && r.result !== 'skip' && r.datum.slice(0, 10) <= cut && !rows.some(x => x.source === 'retest' && samePair(x, r)));
+const winner = r => r.result === 'A' ? r.pad_a : r.result === 'B' ? r.pad_b : 'same';
+function cmpStats(rows) {
+  const ans = rows.filter(r => r.result !== 'skip');
+  const re = ans.map((r, i) => { if (r.source !== 'retest') return null; const o = ans.slice(0, i).findLast(x => x.source !== 'retest' && samePair(x, r)); return o ? +(winner(o) === winner(r)) : null; }).filter(x => x != null);
+  const rnd = ans.filter(r => r.source === 'random' && r.result !== 'same').map(r => { const a = eLevel(byPad.get(r.pad_a)), b = eLevel(byPad.get(r.pad_b)); return a == null || b == null ? null : a === b ? .5 : +((a > b) === (r.result === 'A')); }).filter(x => x != null);
+  return { n: ans.length, re, rnd };
+}
+function cmpCounts(rows) {
+  const n = new Map(); for (const r of rows) if (r.result in BT_Y) for (const p of [r.pad_a, r.pad_b]) n.set(p, (n.get(p) || 0) + 1);
+  return cmpGenres().map(g => { const ts = lib.tracks.filter(t => t.genre === g && t.niveau && !t.test);
+    return { g, comps: rows.filter(r => r.genre === g && r.result in BT_Y).length, n3: ts.filter(t => (n.get(t.pad) || 0) >= 3).length, total: ts.length }; });
+}
+const rate = a => a.length ? `${pct(a.reduce((s, x) => s + x, 0) / a.length)} (n=${a.length})` : '- (n=0)';
+const levelOf = (s, cuts, g) => G[g].niveaus[cuts.filter(c => s > c).length][0];
+{ // self-check: fixture shared with portfolio/vergelijk_test.py, known order recovered, ties, undo + retest rows, coverage cap, 1 in 5 random
+  const f = btFit(['a', 'b', 'c', 'd'], [0, 0, .5, 0], [['a', 'b', 1], ['b', 'c', 1], ['a', 'c', .5], ['c', 'd', 0], ['a', 'b', 1]]);
+  const close = (x, y) => Math.abs(x - y) < 1e-3;
+  console.assert([.7609, -.3392, -.684, .7623].every((v, i) => close(f[i].s, v)) && [1.1329, 1.0737, 1.1171, 1.5728].every((v, i) => close(f[i].se, v)) && f[3].n === 1, 'btFit fixture failed');
+  let z = 7; const rnd = () => (z = z * 16807 % 2147483647) / 2147483647, gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+  const P = [...Array(30)].map((_, i) => 't' + i), tru = P.map(() => 3 * gauss()), obs = [];
+  for (let k = 0; k < 300; k++) { const i = Math.floor(rnd() * 30), j = (i + 1 + Math.floor(rnd() * 29)) % 30, d = tru[i] - tru[j]; obs.push([P[i], P[j], Math.abs(d) < .2 ? .5 : +(rnd() < 1 / (1 + Math.exp(-d)))]); }
+  const s = btFit(P, P.map(() => 0), obs).map(x => x.s), rk = a => { const o = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]), r = []; o.forEach(([, i], k) => r[i] = k); return r; };
+  const ra = rk(s), rb = rk(tru), rho = 1 - 6 * ra.reduce((t, v, i) => t + (v - rb[i]) ** 2, 0) / (30 * (30 ** 2 - 1));
+  const tie = btFit(['a', 'b'], [0, 0], Array(4).fill(['a', 'b', .5]));
+  const v = vergApply([{ pad_a: 'a', pad_b: 'b', result: 'A', source: 'uncertain' }, { pad_a: 'b', pad_b: 'a', result: 'B', source: 'retest' },
+    { pad_a: 'c', pad_b: 'd', result: 'same' }, { pad_a: 'd', pad_b: 'c', result: 'undo' }]);
+  const T = n => ({ pad: 't' + n }), fit = new Map([[0, 0, 0, 1], [1, 1, .1, 1], [2, 1, 3, 1], [3, 5, .05, 1]].map(([k, n, s, se]) => ['t' + k, { n, s, se }]));
+  const plan = buildCompare(20, rnd);
+  console.assert(rho > .9 && Math.abs(tie[0].s - tie[1].s) < 1e-9 && v.length === 2 && v[1].source === 'retest' && v[0].result === 'A' &&
+    pickPair([0, 1, 2, 3].map(T), fit).map(t => t.pad).join() === 't0,t1' && plan.filter(x => x === 'random').length === 4 && plan.length === 20, 'Compare self-check failed ' + rho);
+}
+
+// ---- Compare session (cs): pairs picked one at a time, so every answer changes the next pair ----
+let cs = null;
+function cmpStart() {
+  if (!cmpGenres().length) return status('No genre with energy levels.');
+  cs = { genres: [...tr.cmp.genres], types: buildCompare(), k: 0, hist: [], pair: null, side: 'A', reveal: null };
+  renderTrainer();
+}
+function cmpNext() {
+  const type = cs.types[cs.k], rows = vergRows(), gs = cs.genres.length ? cs.genres : cmpGenres(), any = a => a[Math.floor(Math.random() * a.length)];
+  const flip = pr => Math.random() < .5 ? pr : [pr[1], pr[0]];
+  if (type === 'retest') {
+    const c = retestPairs(rows.filter(r => gs.includes(r.genre)), daysAgo(3));
+    if (c.length) { const r = any(c), [a, b] = flip([byPad.get(r.pad_a), byPad.get(r.pad_b)]); return { genre: r.genre, a, b, src: 'retest' }; }
+  }
+  const done = new Set([...rows.map(r => pairKey(r.pad_a, r.pad_b)), ...cs.hist.map(p => pairKey(p.a.pad, p.b.pad))]);
+  const fits = gs.map(g => cmpFit(g, rows)).filter(x => x.ts.filter(t => !t.test).length >= 2);
+  const avg = x => x.ts.reduce((s, t) => s + x.fit.get(t.pad).n, 0) / x.ts.length;
+  for (const F of fits.sort((a, b) => avg(a) - avg(b))) {  // the genre with the fewest comparisons per track first
+    const free = F.ts.filter(t => !t.test), pr = type === 'random' ? shuffle(free.slice()).slice(0, 2) : pickPair(F.ts, F.fit, done);
+    if (pr?.length === 2) { const [a, b] = flip(pr); return { genre: F.g, a, b, src: type === 'random' ? 'random' : 'uncertain' }; }
+  }
+  return null;
+}
+async function cmpAnswer(result) {
+  if (!cs?.pair || cs.reveal) return;
+  const p = cs.pair, row = { datum: nowISO(), genre: p.genre, pad_a: p.a.pad, pad_b: p.b.pad, result, source: p.src };
+  answers.verg.push(row); cs.hist.push(p);
+  await appendCSV(VERGF, VERG_HEAD, [row]).catch(e => status('vergelijkingen.csv not written: ' + e.message, true));
+  if (TEST) { cs.k++; return row; }
+  if (p.src === 'retest') return cmpAdvance();  // blind: nothing shown afterwards
+  cs.reveal = setTimeout(cmpAdvance, 1200); cmpRender(true);
+  return row;
+}
+function cmpAdvance() { clearTimeout(cs.reveal); cs.reveal = null; cs.k++; cs.pair = null; renderTrainer(); }
+async function cmpUndo() {  // Backspace: an 'undo' row cancels the last answer (the file is only appended to), then that pair again
+  if (!cs || cs.reveal || !cs.hist.length) return;
+  const p = cs.hist.pop(), row = { datum: nowISO(), genre: p.genre, pad_a: p.a.pad, pad_b: p.b.pad, result: 'undo', source: p.src };
+  answers.verg.push(row);
+  await appendCSV(VERGF, VERG_HEAD, [row]).catch(e => status('vergelijkingen.csv not written: ' + e.message, true));
+  cs.k--; cs.pair = p; TEST || renderTrainer();
+}
+async function cmpPlay(k, keep) {  // keep: flip at the same offset after each track's drop
+  const p = cs.pair, t = k === 'A' ? p.a : p.b, o = k === 'A' ? p.b : p.a;
+  const off = keep && loadedPad === o.pad && audio.duration ? audio.currentTime - await dropAt(o) : 0;
+  cs.side = k; cmpRender(!!cs.reveal);
+  play(t, Math.max(0, await dropAt(t) + off)); dropAt(o);  // the other one decodes in the background
+}
+const cmpFlip = () => cs?.pair && cmpPlay(cs.side === 'A' ? 'B' : 'A', true);
+function cmpShow() {
+  closeLabeler(); $('trCards').hidden = true;
+  if (cs.k >= cs.types.length) return cmpSummary();
+  if (!cs.pair) { cs.pair = cmpNext(); cs.side = 'A'; if (!cs.pair) { status('No pair left to compare in these genres.'); return cmpSummary(); } cmpPlay('A'); }
+  cmpRender(false);
+}
+function cmpRender(reveal) {
+  const box = $('cmpRound'), p = cs.pair, g = p.genre; box.hidden = false; box.innerHTML = '';
+  const model = t => t.oof_niveau?.[0] ? `${lvName(g, t.oof_niveau[0][0])} ${pct(t.oof_niveau[0][1])}` : '-';
+  const side = (t, k) => el('div', { className: 'cmpside' + (cs.side === k ? ' on' : '') }, el('div', { className: 'big', textContent: k }), el('div', { className: 'name', textContent: t.naam }),
+    reveal ? el('div', { textContent: `folder: ${lvName(g, t.niveau)} · model: ${model(t)}` }) : el('div', { className: 'hint', textContent: cs.side === k ? 'playing from the drop' : '' }),
+    el('button', { textContent: '▶ ' + k, onclick: () => cmpPlay(k, true) }));
+  box.append(el('div', { className: 'roundhead' }, el('button', { textContent: '← stop', onclick: () => { clearTimeout(cs.reveal); cs = null; renderTrainer(); } }),
+      el('b', { textContent: 'Compare · ' + G[g].pad }), el('span', { className: 'big', textContent: `${cs.k + 1} / ${cs.types.length}` })),
+    el('h2', { textContent: g === '04' ? 'Which has more percussion?' : 'Which has more energy?' }),
+    el('div', { className: 'cmpgrid' }, side(p.a, 'A'), side(p.b, 'B')),
+    el('div', { className: 'filters' }, ...[['← A', 'A'], ['↓ about the same', 'same'], ['B →', 'B'], ['S skip', 'skip']].map(([l, r]) => el('button', { textContent: l, onclick: () => cmpAnswer(r) }))),
+    el('p', { className: 'hint', textContent: '↑ flips A/B at the same spot after the drop · S = unsure or wrong genre · Backspace undoes the last answer · any key skips the reveal' }));
+}
+function cmpSummary() {
+  const box = $('cmpRound'), n = cs.hist.length; box.hidden = false; box.innerHTML = '';
+  box.append(el('div', { className: 'name', textContent: `Compare done: ${n} answer${n === 1 ? '' : 's'}` }),
+    el('p', { className: 'hint', textContent: 'Nothing moved. Saved to vergelijkingen.csv. Scores update at once; "maak de app-data" refits the levels.' }),
+    el('button', { textContent: '← back', onclick: () => { cs = null; renderTrainer(); } }));
+}
+
+// ---- Compare panel: overview, ranking, Apply levels ----
+const chip = (label, on, fn, col) => { const b = el('button', { className: 'chip' + (on ? ' on' : ''), textContent: label, onclick: fn }); b.style.setProperty('--fam', col || 'var(--acc)'); return b; };
+function renderCompare() {
+  $('trCards').hidden = true; const box = $('cmpPanel'), c = tr.cmp, rows = vergRows(); box.hidden = false; box.innerHTML = '';
+  box.append(el('div', { className: 'roundhead' }, el('button', { textContent: '← genres', onclick: () => { tr.cmp = null; renderTrainer(); } }), el('b', { textContent: 'Compare: which of two tracks has more energy' })),
+    el('div', { className: 'chips' }, ...[['overview', 'Overview'], ['rank', 'Ranking'], ['apply', 'Apply levels']].map(([k, l]) => chip(l, c.sub === k, () => { c.sub = k; renderCompare(); }))));
+  ({ overview: cmpOverview, rank: cmpRanking, apply: cmpApplyView })[c.sub](box, rows);
+}
+function cmpOverview(box, rows) {
+  const c = tr.cmp, st = cmpStats(rows), R = lib.rapport || {}, gr = lib.grenzen || {};
+  const row = (...cells) => el('tr', {}, ...cells.map((x, i) => el(i ? 'td' : 'th', { textContent: x })));
+  box.append(el('div', { className: 'chips' }, ...cmpGenres().map(g => chip(g, c.genres.has(g), () => { c.genres.has(g) ? c.genres.delete(g) : c.genres.add(g); renderCompare(); }, famCol(g)))),
+    el('div', { className: 'filters' }, el('button', { textContent: 'Start 20 pairs', onclick: cmpStart }), 'no chip = the genre with the fewest comparisons per track'),
+    el('table', { style: 'max-width:620px' }, row('genre', 'comparisons', 'tracks ≥ 3 / total', 'OOF R²', 'levels from'),
+      ...cmpCounts(rows).map(x => row(G[x.g].pad, x.comps, `${x.n3} / ${x.total}`, gr[x.g]?.oof_r2 ?? '-', gr[x.g]?.actief ? 'scores' : 'old model'))),
+    el('h3', { textContent: 'Honest numbers' }),
+    el('table', { style: 'max-width:620px' }, row('comparisons done', st.n), row('you vs yourself (retest)', rate(st.re)), row('old model on random pairs (live)', rate(st.rnd)),
+      ...(R.testset ? [row(`testset (${R.testset.n}): old classifier exact / within one`, `${R.testset.oud.exact || 0}/${R.testset.oud.n || 0} · ${R.testset.oud.binnen1 || 0}/${R.testset.oud.n || 0}`),
+        row('testset: score levels exact / within one', `${R.testset.score.exact || 0}/${R.testset.score.n || 0} · ${R.testset.score.binnen1 || 0}/${R.testset.score.n || 0}`),
+        row('random pairs at last maak: old / score', `${R.paren_random.oud || 0}/${R.paren_random.n_oud || 0} · ${R.paren_random.score || 0}/${R.paren_random.n_score || 0}`)] : [])),
+    el('p', { className: 'hint', textContent: 'Only random pairs measure the model. A genre switches to score levels at 100 comparisons, 40 tracks with 3+, out-of-fold R² > 0, and no worse than the old model on the testset.' }));
+}
+function cmpRanking(box, rows) {
+  const c = tr.cmp; c.rankG ||= cmpGenres()[0];
+  const { ts, fit } = cmpFit(c.rankG, rows), tb = el('tbody');
+  for (const [k, t] of ts.slice().sort((a, b) => fit.get(a.pad).s - fit.get(b.pad).s).entries()) {
+    const f = fit.get(t.pad), d = el('i', { className: 'gdot' }); d.style.setProperty('--fam', ECOL[t.niveau] || '#666');
+    tb.append(el('tr', { onclick: async () => play(t, await dropAt(t)) }, el('td', { textContent: k + 1 }), el('td', { className: 'n', textContent: t.naam + (t.test ? ' (testset)' : '') }),
+      el('td', { textContent: `${f.s.toFixed(2)} ± ${f.se.toFixed(2)}` }), el('td', { textContent: f.n }), el('td', {}, d, lvName(c.rankG, t.niveau))));
+  }
+  box.append(el('div', { className: 'chips' }, ...cmpGenres().map(g => chip(g, c.rankG === g, () => { c.rankG = g; renderCompare(); }, famCol(g)))),
+    el('p', { className: 'hint', textContent: 'Calm → hard. Live: your comparisons plus a weak prior from the old model. Click a row to hear it from the drop.' }),
+    el('div', { className: 'scroll' }, el('table', { className: 'list' }, el('thead', {}, el('tr', {}, ...['#', 'name', 'score ± SE', 'n', 'folder level'].map(h => el('th', { textContent: h })))), tb)));
+}
+// tracks whose score level differs from their folder level (scores and cut points from the last maak)
+const applyCandidates = g => lib.tracks.filter(t => t.genre === g && t.escore && t.niveau).map(t => ({ t, to: levelOf(t.escore[0], lib.grenzen[g].grenzen, g) })).filter(x => x.to !== x.t.niveau);
+function applyLevelMarks(items) {  // marks only: moves happen with "Verplaats", logged and undoable like every other mark
+  for (const { t, to } of items) marks[t.pad] = { genre: t.genre, niveau: to, bron: 'apply-levels', m: false, was: { genre: t.genre, niveau: t.niveau }, naam: '' };
+  saveMarks();
+}
+function cmpApplyView(box) {
+  const gr = lib.grenzen || {};
+  box.append(el('p', { className: 'hint', textContent: 'Scores and cut points from the last "maak de app-data". Nothing moves until you press Verplaats.' }));
+  for (const g of cmpGenres()) {
+    const x = gr[g];
+    if (!x?.actief) { box.append(el('div', { textContent: `${G[g].pad}: old model (${x?.n_vergelijkingen || 0}/100 comparisons, ${x?.n_tracks_3plus || 0}/40 tracks with 3+)` })); continue; }
+    const items = applyCandidates(g), sc = lib.tracks.filter(t => t.genre === g && t.escore).map(t => t.escore[0]), lo = Math.min(...sc), hi = Math.max(...sc), bins = Array(30).fill(0);
+    for (const s of sc) bins[Math.min(29, Math.floor((s - lo) / (hi - lo || 1) * 30))]++;
+    const hist = el('div', { className: 'hist' }, ...bins.map((n, k) => { const i = el('i'); i.style.height = n / Math.max(...bins) * 100 + '%'; i.style.setProperty('--fam', ECOL[levelOf(lo + (k + .5) / 30 * (hi - lo), x.grenzen, g)] || '#666'); return i; }));
+    const checks = items.map(it => Object.assign(el('input', { type: 'checkbox', checked: !it.t.eigen }), { it }));
+    box.append(el('h3', { textContent: `${G[g].pad}: cut points ${x.grenzen.map(c => c.toFixed(2)).join(' / ')} · ${items.length} would change level` }), hist,
+      el('table', { className: 'list' }, ...items.map((it, k) => el('tr', {}, el('td', {}, checks[k]), el('td', { className: 'n', textContent: it.t.naam + (it.t.eigen ? ' (my label)' : '') }),
+        el('td', { textContent: `${lvName(g, it.t.niveau)} → ${lvName(g, it.to)}` }), el('td', { textContent: it.t.escore[0].toFixed(2) + ' ' + it.t.escore[3] })))),
+      el('button', { textContent: 'Mark selected', onclick: () => { const s = checks.filter(c => c.checked).map(c => c.it); applyLevelMarks(s); status(`${s.length} marked: press Verplaats to move them.`); } }));
+  }
+}
+
+const tr = { code: null, title: null, unsure: null, cmp: null, retest: false, round: null, k: 0, res: [] };
 const trMap = makeMap($('trMap'), {
   pts: () => lib?.tracks || [], col: t => famCol(t.genre), focus: () => tr.round?.[tr.k]?.t,
   links: () => (tr.round?.[tr.k]?.t.buren || []).map(id => byId.get(id)).filter(Boolean), click: t => play(t), follow: true,
@@ -869,15 +1111,21 @@ const trMap = makeMap($('trMap'), {
 $('trBack').onclick = () => { tr.round = null; renderTrainer(); };
 function renderTrainer() {
   const ok = needLib($('trEmpty'), $('trCards'));
-  $('trRound').hidden = $('trSum').hidden = $('unPanel').hidden = true;
+  $('trRound').hidden = $('trSum').hidden = $('unPanel').hidden = $('cmpPanel').hidden = $('cmpRound').hidden = true;
   if (!ok) return;
+  if (cs) return cmpShow();
   if (tr.round) return tr.k < tr.round.length ? trShow() : trSummary();
   if (tr.unsure) return renderUnsure();
+  if (tr.cmp) return renderCompare();
   $('trCards').hidden = false; $('trCards').innerHTML = '';
   const q = unQueues(), ub = el('button', { className: 'card', onclick: () => { tr.unsure = { mode: 'mix', genres: new Set() }; renderTrainer(); } },
     el('b', { textContent: 'Unsure' }), `${q.conflicts.length} conflicts · ${q.genre.length} genre · ${q.energy.length} energy · ${q.pinned.length} pinned`,
     el('div', { className: 'hint', textContent: 'least sure first (out-of-fold) · consistency check' }));
   ub.style.setProperty('--fam', 'var(--warn)'); $('trCards').append(ub);
+  const rows = vergRows(), st = cmpStats(rows), cb = el('button', { className: 'card', onclick: () => { tr.cmp = { sub: 'overview', genres: new Set() }; renderTrainer(); } },
+    el('b', { textContent: 'Compare' }), `${st.n} comparisons · retest ${rate(st.re)} · model on random pairs ${rate(st.rnd)}`,
+    el('div', { className: 'hint', textContent: 'tracks with ≥ 3 comparisons: ' + cmpCounts(rows).map(x => `${x.g} ${x.n3}/${x.total}`).join(' · ') }));
+  cb.style.setProperty('--fam', 'var(--acc)'); $('trCards').append(cb);
   for (const c of Object.keys(G).sort(sortKey)) {
     const ts = lib.tracks.filter(t => t.genre === c), own = ts.filter(t => t.eigen).length, tw = ts.reduce((s, t) => s + (t.twijfel || 0), 0) / (ts.length || 1);
     const bar = el('div', { className: 'prog' }, el('i')); bar.firstChild.style.width = (ts.length ? own / ts.length * 100 : 0) + '%';
@@ -974,7 +1222,7 @@ function ibNext(any) {
 const audio = new Audio(), wcache = new Map(), pos = new Map();
 let wave = null, baked = null, actx, url, token = 0, loadedPad = null, hoverX = null, skimT = null;
 const keepPos = () => { if (loadedPad && audio.duration) pos.set(loadedPad, audio.currentTime); };
-async function play(t) {
+async function play(t, at) {  // at: start second (Compare starts at the drop)
   const my = ++token; stopSkim(); keepPos();
   loadedPad = t.pad; wave = null; baked = null; $('ptitle').textContent = t.naam; $('ptitle').title = t.pad; draw();
   let file;
@@ -984,10 +1232,10 @@ async function play(t) {
   audio.src = url = URL.createObjectURL(file);
   const wp = getWave(t.pad, file);
   audio.onloadedmetadata = async () => {
-    let start = pos.get(t.pad);  // back on a track: continue where you were
+    let start = at ?? pos.get(t.pad);  // back on a track: continue where you were
     if (start == null) { const w = await Promise.race([wp, new Promise(r => setTimeout(r, 1500))]); start = (w ? findDrop(w.peak) : 0.3) * audio.duration; }
     if (my !== token) return;
-    audio.currentTime = start; audio.play().catch(() => {});
+    audio.currentTime = Math.max(0, Math.min(start, audio.duration - 1)); audio.play().catch(() => {});
   };
   audio.onerror = () => status('Browser cannot play this file (AIFF is not supported in Chrome): ' + t.naam, true);
   const w = await wp;
@@ -1031,7 +1279,26 @@ async function analyse(buf) {
       return `rgb(${c(l[k])},${c(m[k])},${c(h[k])})`;
     });
   } catch { /* no OfflineAudioContext: plain colour */ }
-  return { peak, col };
+  return { peak, col, drop: loudest(buf.getChannelData(0), buf.sampleRate) };
+}
+// Compare: start second of the loudest 15 s (RMS per second), so you compare drop with drop
+function loudest(ch, sr, win = 15) {
+  const n = Math.floor(ch.length / sr), e = new Float64Array(n);
+  if (n <= win) return 0;
+  for (let s = 0; s < n; s++) { let m = 0; for (let k = s * sr, end = k + sr; k < end; k += 4) m += ch[k] * ch[k]; e[s] = m; }
+  let cur = 0; for (let s = 0; s < win; s++) cur += e[s];
+  let best = 0, bv = cur;
+  for (let s = 1; s + win <= n; s++) { cur += e[s + win - 1] - e[s - 1]; if (cur > bv) { bv = cur; best = s; } }
+  return best;
+}
+{ // self-check: loud block from 40 s to 60 s in a 100 s quiet track (sr 100)
+  const ch = new Float32Array(100 * 100).map((_, k) => k >= 4000 && k < 6000 ? 0.9 : 0.1);
+  console.assert(loudest(ch, 100) >= 40 && loudest(ch, 100) <= 45 && loudest(new Float32Array(500), 100) === 0, 'loudest failed');
+}
+async function dropAt(t) {  // cached: memory (wcache) and localStorage, so each track is decoded once
+  const k = LS + 'drop:' + t.pad;
+  if (localStorage[k] != null) return +localStorage[k];
+  try { const w = await getWave(t.pad, await (await fileAt(t.pad)).getFile()); if (w) localStorage[k] = w.drop; return w?.drop ?? 0; } catch { return 0; }
 }
 // Start point (the drop): first spot after 15% where the next ~2% is nearly as loud as the loudest part; else 30%.
 function findDrop(p) {
@@ -1103,6 +1370,9 @@ addEventListener('keydown', e => {
   if (e.key === 'F5' && !e.ctrlKey) { e.preventDefault(); return load(); }  // Ctrl+F5 still reloads the page
   if (/INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (view === 'trainer' && cs?.reveal) { e.preventDefault(); return cmpAdvance(); }  // any key skips the reveal
+  const ck = view === 'trainer' && cs?.pair && { ArrowLeft: () => cmpAnswer('A'), ArrowRight: () => cmpAnswer('B'), ArrowDown: () => cmpAnswer('same'), s: () => cmpAnswer('skip'), ArrowUp: cmpFlip, Backspace: cmpUndo }[k];
+  if (ck) { e.preventDefault(); return ck(); }
   const act = {
     r: load, '?': () => $('keys').hidden = !$('keys').hidden,
     ' ': () => audio.src && (audio.paused ? audio.play() : audio.pause()),
@@ -1193,9 +1463,25 @@ async function selftest() {
     const cons = parseCSV(await readText(CONSF) || '');
     ok(got?.genre === '03' && got.niveau === '3' && !marks[rt.pad] && cons.length === 1 && cons[0].oud_niveau === '1' && cons[0].oud_datum === '2000-01-01' &&
        cons[0].niveau === '3' && await has(rt.pad), tag + 'retest ' + JSON.stringify(cons));
+    // compare: answers only append to vergelijkingen.csv (a retest next to the original, undo as an extra row); nothing moves
+    const [ca, cb] = lib.tracks, logN = parseCSV(await readText(LOGF)).length, marksBefore = JSON.stringify(marks);
+    cs = { genres: [], types: ['uncertain', 'retest'], k: 0, hist: [], pair: { genre: '03', a: ca, b: cb, src: 'uncertain' } };
+    await cmpAnswer('A'); cs.pair = { genre: '03', a: cb, b: ca, src: 'retest' }; await cmpAnswer('A');
+    const both = vergApply(parseCSV(await readText(VERGF)));
+    ok(both.length === 2 && both[0].result === 'A' && both[0].source === 'uncertain' && both[1].source === 'retest' && cmpStats(vergRows()).re.join() === '0', tag + 'retest kept next to original ' + JSON.stringify(both));
+    await cmpUndo();
+    const raw = parseCSV(await readText(VERGF)), left = vergApply(raw);
+    ok(raw.length === 3 && raw[2].result === 'undo' && left.length === 1 && left[0].source === 'uncertain' && cs.pair.src === 'retest', tag + 'compare undo ' + JSON.stringify(raw));
+    ok(await has(ca.pad) && await has(cb.pad) && parseCSV(await readText(LOGF)).length === logN && JSON.stringify(marks) === marksBefore, tag + 'compare moves nothing');
+    cs = null;
+    // Apply levels: only marks; the file stays until "Verplaats"
+    lib.grenzen = { '03': { actief: true, grenzen: [0, 1] } }; ca.escore = [2, null, 0, 'regressie']; cb.escore = [-1, .5, 3, 'vergelijkingen'];
+    const cand = applyCandidates('03'); applyLevelMarks(cand);
+    ok(cand.length === 1 && cand[0].t === ca && marks[ca.pad]?.niveau === '3' && marks[ca.pad].bron === 'apply-levels' && await has(ca.pad) && parseCSV(await readText(LOGF)).length === logN, tag + 'apply levels marks only');
+    marks = {};
   }
   FileSystemFileHandle.prototype.move = realMove; marks = {}; saveMarks();
-  const msg = fails.length ? 'SELFTEST FAILED: ' + fails.join(' | ') : 'SELFTEST OK (move + copy fallback, rename, collision, log, labels, undo)';
+  const msg = fails.length ? 'SELFTEST FAILED: ' + fails.join(' | ') : 'SELFTEST OK (move + copy fallback, rename, collision, log, labels, undo, retest, compare, apply levels)';
   console.log(msg); status(msg, !!fails.length);
   if (/demo/.test(location.search)) await demo(opfs);
 }

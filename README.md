@@ -183,6 +183,53 @@ Earlier genre rounds (copies in `_Luisteren`, answers processed by the sorter):
 Techno, House, Trance, Feest, Meezingers and Remixes, 40 tracks each: about 240
 own labels in total.
 
+## Compare mode: energy by pairs
+
+Picking a level 1/2/3 for one track is hard to do consistently: the answer depends on what I
+just heard. Saying which of two tracks has more energy is easier and steadier. The Trainer's
+**Compare** tile asks exactly that, for two tracks from the same genre folder ("which has more
+percussion?" for Hardgroove). Both play from their loudest 15 seconds, so I never compare an
+intro with a drop. The app finds that window itself (Web Audio: RMS per second, loudest 15 s,
+cached). ↑ flips between A and B at the same spot after the drop. ← / → / ↓ answer A, B or
+"about the same"; S skips. Nothing about the levels or the model shows until I've answered,
+because a number on screen anchors the answer.
+
+**Scores: Bradley-Terry.** Each answer is a game: the louder track wins, "same" is a draw (half
+a win each). Per genre, a Bradley-Terry model turns the games into one score per track plus a
+standard error. A weak Gaussian prior (SD 2 logits) centred on the old energy model's
+out-of-fold guess keeps tracks with few comparisons sensible. With 3-5 comparisons, my answers
+outweigh it. The same fit runs in the browser (live, after every click) and in Python
+(`sorter/vergelijk.py`). Both are checked against one shared fixture.
+
+**Picking pairs (active learning).** The next pair has two tracks whose scores are *close*
+relative to their uncertainty: that's the pair whose answer I can't predict, so it teaches the
+most. Coverage comes first: while any track in the genre has fewer than 3 comparisons, no track
+gets a 6th. In every 5 pairs, 1 is random and looks just like the others. Only those random
+pairs measure the model honestly. About 1 in 10 is a blind retest of a pair I answered at
+least 3 days ago, which measures how consistent I am (the ceiling for any model).
+
+**From scores to levels.** `appdata.py maak` refits the scores from `vergelijkingen.csv`
+(append-only; paths follow moves through `_verplaatslog.csv`). Then, per genre, a regression
+learns to predict the score from the audio fingerprint: scaler → PCA (≤12 components, since there
+are only tens of compared tracks) → RidgeCV, with out-of-fold R² reported per genre. Its
+target uses a neutral prior, so it learns from my answers and not from the old model. New inbox
+tracks get a predicted score. Cut points on the score keep today's folder sizes. A genre only
+switches to score-based levels after 100 comparisons and 40 tracks with 3 or more each,
+only if the regression beats the mean (out-of-fold R² > 0), and only if it does no worse than
+the old classifier on its test-set tracks. Nothing moves
+automatically: **Apply levels** lists the tracks that would change level. Checked ones become
+normal marks, so they're moved with Verplaats, logged and undoable.
+
+**A fixed test set.** 60 of my own labels, spread over genre × level, were frozen in
+`testset.csv` and are never trained on, not even by the genre model. Each maak reports the old
+classifier vs the score-based levels on that set (exact and within one level), plus how often
+each orders the random pairs the way I did.
+
+| On the test set (60 tracks) | Exact level | Within one level |
+| --- | --- | --- |
+| Old energy classifier | 35/60 (58%) | 55/60 (92%) |
+| Score-based levels | no comparisons yet | no comparisons yet |
+
 ## Spotify sync
 
 `spotify/spotify_sync.py` mirrors every library folder as a private Spotify playlist

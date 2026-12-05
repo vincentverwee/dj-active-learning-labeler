@@ -9,6 +9,7 @@ import os, sys, csv, json, re, subprocess, datetime, warnings; warnings.filterwa
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); ARGS = sys.argv[1:]; sys.argv = sys.argv[:1]
 import numpy as np
 import sorteer as S
+import vergelijk as V
 APP = os.path.join(S.ROOT, '_app')
 DUUR = os.path.join(S.FP_DIR, 'duur.json')
 TAGS = os.path.join(S.FP_DIR, 'tags.json')
@@ -105,14 +106,8 @@ def conflicten(G, paden):
     Bronnen: app-verplaatsingen + 'besluit Vincent' in het log (niet teruggezet) en de oude antwoordbestanden.
     Eerst op pad (via het log gevolgd naar de huidige plek), anders op genormaliseerde bestandsnaam."""
     import glob, collections
-    log = S.log_rows(); nieuw = {}
-    for r in log:
-        nieuw[r['oud pad']] = r['nieuw pad']
-    def nu(p):
-        n = 0
-        while not os.path.exists(os.path.join(S.ROOT, p)) and p in nieuw and n < 30:
-            p = nieuw[p]; n += 1
-        return p if os.path.exists(os.path.join(S.ROOT, p)) else None
+    log = S.log_rows(); nieuw = {r['oud pad']: r['nieuw pad'] for r in log}
+    nu = lambda p: S.volg(p, nieuw)
     terug = {r['run'][len('undo-'):] for r in log if r['run'].startswith('undo-')}
     ev = []                                   # (pad of None, naam, genre, niveau, bron, tijd)
     for r in log:
@@ -157,6 +152,7 @@ def maak(keuzefile=None):
         if g in G:
             L.append((p, g, t))
     con = conflicten(G, [p for p, _, _ in L])
+    test = S.testset()
     # inbox
     an = list(csv.DictReader(open(S.ANALYSE, encoding='utf-8'))) if os.path.exists(S.ANALYSE) else []
     inb = S._load(S.INBOX_FP)
@@ -166,6 +162,7 @@ def maak(keuzefile=None):
         for r in csv.reader(open(keuzefile, encoding='utf-8'), delimiter=';'):
             if r and r[0] != 'pad':
                 keuze[r[0]] = S.resolve(r[1].strip(), G) or r[1].strip()
+    vg = V.run(G, L, lambda p: lib[p], oof, tm, {a['pad']: inb[a['pad']] for a in an})   # Compare mode
     X = np.stack([lib[p] for p, _, _ in L] + [inb[a['pad']] for a in an])
     Zp = PCA(50, random_state=0).fit_transform(StandardScaler().fit_transform(X))
     xy = TSNE(2, perplexity=35, init='pca', random_state=0).fit_transform(Zp)
@@ -192,11 +189,16 @@ def maak(keuzefile=None):
             tracks[-1].update(oof_genre=_top(go, 99)[:3], oof_niveau=_top(eo, 1))
         if p in con:
             tracks[-1]['conflict'] = con[p]
+        if p in vg['escore']:
+            tracks[-1]['escore'] = vg['escore'][p]
+        if p in test:
+            tracks[-1]['test'] = True            # vaste testset: nooit getraind, niet in Compare-paren
     nieuw = []
     for j, a in enumerate(an):
         i = nb + j; v = inb[a['pad']]; pr, top = S.guess(v, G, gm, tm)
         g = keuze.get(a['pad']) or top[0]
         niv = (S.tier_for(g, v, G, tm) or '')[:1] if g in tm else ''   # geen energiemodel (nog geen labels) -> Vincent kiest
+        niv = vg['inbox'].get(a['pad'], {}).get(g, niv)               # genre op score-niveaus (Compare): die wint
         sim = Zn[:nb] @ Zn[i]
         try: bpm = round(float(a['bpm'])) if a.get('bpm') else None
         except ValueError: bpm = None
@@ -213,9 +215,28 @@ def maak(keuzefile=None):
                       'buren': [int(k) for k in np.argsort(-sim)[:5]]})
     os.makedirs(APP, exist_ok=True)
     nu = datetime.datetime.now().isoformat(timespec='seconds')
-    json.dump({'gemaakt': nu, 'genres': genres, 'tracks': tracks}, open(os.path.join(APP, 'bibliotheek.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    json.dump({'gemaakt': nu, 'genres': genres, 'tracks': tracks, 'grenzen': vg['grenzen'], 'rapport': vg['rapport']}, open(os.path.join(APP, 'bibliotheek.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     json.dump({'gemaakt': nu, 'tracks': nieuw}, open(os.path.join(APP, 'inbox.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    _rapport(tracks, vg, set(test), tm)
     print(f'_app/bibliotheek.json: {len(tracks)} tracks ({sum(t["eigen"] for t in tracks)} eigen labels) | _app/inbox.json: {len(nieuw)} nieuwe tracks')
+
+
+def _rapport(tracks, vg, test, tm):
+    og = sum(bool(t.get('oof_genre')) for t in tracks); oe = sum(bool(t.get('oof_niveau')) for t in tracks)
+    tg = [t for t in tracks if t['pad'] in test and not t['genre'].startswith('11')]
+    te = [t for t in tg if t['niveau'] and t['genre'] in tm]
+    print(f'OOF scores: genre {og}, energy {oe}. Without the testset these would be {og + len(tg)} and {oe + len(te)}: '
+          f'the {len(test)} testset tracks are never trained on, so they get no OOF score.')
+    r = vg['rapport']; pct = lambda c, k: f"{c.get(k, 0)}/{c.get('n', 0)}"
+    o, s = r['testset']['oud'], r['testset']['score']
+    print(f"Testset energy: old classifier exact {pct(o, 'exact')}, within one {pct(o, 'binnen1')} | "
+          f"score levels exact {pct(s, 'exact')}, within one {pct(s, 'binnen1')}")
+    p = r['paren_random']
+    print(f"Random pairs ordered like you: old {p.get('oud', 0)}/{p.get('n_oud', 0)} | score {p.get('score', 0)}/{p.get('n_score', 0)}")
+    for g, x in r['genres'].items():
+        if x['n_vergelijkingen']:
+            print(f"  {g}: {x['n_vergelijkingen']} comparisons, {x['n_tracks_3plus']}/{x['n_tracks']} tracks >= 3, "
+                  f"OOF R2 {x.get('oof_r2', '-')}, {'ACTIVE' if x['actief'] else 'not active'}")
 
 
 if __name__ == '__main__':
