@@ -181,6 +181,92 @@ Earlier genre rounds (copies in `_Luisteren`, answers processed by the sorter):
 Techno, House, Trance, Feest, Meezingers and Remixes, 40 tracks each: about 240
 own labels in total.
 
+## Spotify sync
+
+`spotify/spotify_sync.py` mirrors every library folder as a private Spotify playlist
+(`DJ · 03 Techno · 2 Driving`, `DJ · 12 Reggae & Dub`, …, plus `DJ · 00 Alles`), ordered by BPM.
+It only reads `_app/bibliotheek.json`; it never touches the audio files. `11 Sets & Mixes`,
+`00 Inbox` and folders starting with `_` are skipped.
+
+**Matching.** A file name `Artist - Title (Mix)` is parsed (both orders are tried, since some
+names are `Title (Mix) - Artist`), then searched with Spotify's field filters
+(`track:"…" artist:"…"`), with a plain query as fallback. Each candidate gets a score from 0 to 1:
+artist similarity (35%), title similarity (35%), mix name (15%) and duration (15%: within 15 s is
+good, more than 60 s off is bad).
+
+| Score | Result |
+|---|---|
+| ≥ 0.85 | matched, added to the playlist |
+| 0.60–0.85 | unsure: **not** added, listed in `onzeker.csv` |
+| < 0.60 | not found, listed in `niet_op_spotify.csv` |
+
+A name without " - " uses the artist and title from the file tags (`artiest`/`titel`). A few rules
+can push a score down to "unsure" whatever the total is:
+
+- A real version must match on both sides: `Extended Mix`, `Club Mix`, `Dub`, any `X Remix` or
+  `X Edit`. Cuts of the same recording count as "no mix name": `Original Mix`, `Radio Edit`,
+  `Radio Mix`, `Single Version`, a bare `Edit`, `Clean`, `Explicit`, `(2011) Remaster(ed)`.
+- A track more than 60 s off is out.
+- A track with no artist in its name or its tags can never be matched automatically.
+Unsure tracks are left out on purpose: a wrong version in a playlist is worse than a missing one.
+A radio edit where I expect the extended mix ruins a set I'm preparing.
+
+**Cache + overrides: the human in the loop.** Every result is cached in
+`_app/spotify/matches.json`, so only new or renamed tracks are searched (a moved track keeps its
+match). I check `onzeker.csv`, copy the good ones into `_app/spotify/overrides.csv` as `pad;uri`
+(a Spotify track link works too) or `pad;SKIP`, and the next run takes those as given. It's the
+same idea as the labeler: the machine does the bulk, I fix the cases it isn't sure about, and
+those corrections stick.
+
+**Run it.** One-time setup: create an app at developer.spotify.com, add the redirect URI
+`http://127.0.0.1:8888/callback`, copy `spotify/.env.example` to `spotify/.env` with your client
+ID, and `pip install -r spotify/requirements.txt`. The first run opens the browser to log in
+(PKCE, no client secret).
+
+The sync only sees `_app/bibliotheek.json`, and that file is only rewritten when my Claude
+session runs "maak de app-data opnieuw". So the order is always: **sort** (app or sorter) →
+**refresh the data** ("maak de app-data opnieuw") → **sync** (dry run, then `--apply`). Songs
+deleted or moved on the USB leave their playlists on the next sync after a refresh.
+
+| Command | What it does |
+|---|---|
+| `python spotify/spotify_sync.py` | dry run: matches, writes the reports, prints what would change on Spotify |
+| `python spotify/spotify_sync.py --apply` | really creates/updates the playlists |
+| `... --only 03` | one genre only |
+| `... --apply --prune` | also deletes our playlists whose folder has no matched tracks left (without `--prune` they are emptied) |
+| `... --max-searches 300` | tracks to search per run (default 300) |
+| `... --force` | start even though `pauze.json` says Spotify still blocks us |
+
+**Spotify's limits.** A development-mode app has no published request limit, and going over it
+can get the app blocked for a whole day (my first run did about 200 searches a minute and got a
+`Retry-After` of almost 24 hours). Calling again during a block can make it last longer. So the
+script:
+
+- makes at most one call per second, plus a little random jitter;
+- searches at most 300 tracks per run and then stops cleanly; the next run continues from the
+  cache. Playlists are only synced once every track has been searched, so a half-searched
+  folder never looks "empty";
+- only tries the plain-query fallback when the filtered search found nothing usable;
+- handles a 429 itself: a short `Retry-After` (≤ 60 s) is waited out. A longer one saves the cache,
+  writes the end of the block to `_app/spotify/pauze.json` and stops with "Spotify blocks us until
+  …". Until that time the script refuses to start (unless `--force`).
+
+The progress line shows `search 123/300 - matched 80, unsure 30, not found 13 - last save hh:mm`.
+Matching the whole library (~1,700 tracks) takes a few runs spread over a day or two; after
+that only new or renamed tracks are searched.
+
+It only ever writes to playlists listed in `_app/spotify/playlists.json` whose name starts with
+`DJ · `; a playlist is only rewritten when its content changed.
+
+`matches.json`, `playlists.json` and the reports list my library, so they live in `_app/spotify/`
+on the USB, not in this repo.
+
+TODO (after the first run): match rate per genre.
+
+| Genre | Matched | Unsure | Not found |
+|---|---|---|---|
+| TODO | | | |
+
 ## Limitations
 
 - The party folders (Feest, Remixes, Meezingers) are partly a human concept: "when I play it",
@@ -211,6 +297,7 @@ built with AI coding assistants (Claude Code / Claude).
 | `app/index.html` | The labeling app: one file, no install |
 | `sorter/` | Snapshot of the live sorter scripts (`sorteer.py` and helpers; `sorteer-oud.py` is the first version) |
 | `sorter/portfolio/` | Scripts that make the figures and the energy test |
+| `spotify/` | Spotify sync: library folders as private playlists |
 | `docs/` | How it works, results, experiment log, figures |
 | `examples/` | Made-up `bibliotheek.json` and `inbox.json` (the app's input) |
 | `sync-sorter.ps1` | Copies a snapshot of the live sorter and figures into this repo |

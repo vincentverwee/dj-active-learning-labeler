@@ -17,3 +17,7 @@ fingerprints/
 !examples/*.csv
 !examples/*.json
 __pycache__/
+
+# Spotify sync: client id and login token
+spotify/.env
+spotify/.cache*

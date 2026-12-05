@@ -1,0 +1,170 @@
+"""Matching on 10 made-up names, no network. Run: python -m unittest spotify/test_matching.py"""
+import json, os, sys, tempfile, time, unittest
+from unittest import mock
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from spotify_sync import parse_naam, best, track_uri, may_touch, playlist_name, skipped, MATCH, UNSURE
+
+
+def cand(name, artists, secs, uri='spotify:track:x'):
+    return {'name': name, 'artists': [{'name': a} for a in artists], 'duration_ms': secs * 1000, 'uri': uri}
+
+
+def s(naam, minutes, c):
+    return best(parse_naam(naam), minutes * 60, [c])[0]
+
+
+class Matching(unittest.TestCase):
+    def test_01_exact_extended(self):
+        self.assertGreaterEqual(s('Nova Kite - Paper Moon (Extended Mix)', 6.5,
+                                  cand('Paper Moon - Extended Mix', ['Nova Kite'], 390)), MATCH)
+
+    def test_02_extended_vs_original_rejected(self):
+        self.assertLess(s('Nova Kite - Paper Moon (Extended Mix)', 6.5,
+                          cand('Paper Moon - Original Mix', ['Nova Kite'], 390)), MATCH)
+
+    def test_03_remix_must_be_same_remixer(self):
+        naam = 'Foo Bar - Night Drive (Baz Remix)'
+        self.assertGreaterEqual(s(naam, 5.0, cand('Night Drive - Baz Remix', ['Foo Bar', 'Baz'], 300)), MATCH)
+        self.assertLess(s(naam, 5.0, cand('Night Drive - Qux Remix', ['Foo Bar', 'Qux'], 300)), MATCH)
+
+    def test_04_original_mix_equals_plain(self):
+        self.assertGreaterEqual(s('Lumen Grey - Deep Water (Original Mix)', 7.0,
+                                  cand('Deep Water', ['Lumen Grey'], 420)), MATCH)
+
+    def test_05_reversed_order(self):
+        self.assertGreaterEqual(s('Sunny Day (Radio Edit) - Klangwerk', 3.2,
+                                  cand('Sunny Day - Radio Edit', ['Klangwerk'], 192)), MATCH)
+
+    def test_06_feat_and_year_are_noise(self):
+        self.assertGreaterEqual(s('DJ Pebble feat. Moss - Glow (feat. Moss) (1999)', 4.0,
+                                  cand('Glow (feat. Moss) - 2011 Remaster', ['DJ Pebble', 'Moss'], 240)), MATCH)
+
+    def test_07_no_artist_is_at_most_unsure(self):
+        v = s('01 Glowstick', 3.0, cand('Glowstick', ['Anyone'], 180))
+        self.assertTrue(UNSURE <= v < MATCH, v)
+
+    def test_08_duration_10s_off_ok(self):
+        self.assertGreaterEqual(s('Raster Kid - Cold Steel', 6.0, cand('Cold Steel', ['Raster Kid'], 370)), MATCH)
+
+    def test_09_duration_90s_off_bad(self):
+        self.assertLess(s('Raster Kid - Cold Steel', 6.0, cand('Cold Steel', ['Raster Kid'], 450)), MATCH)
+
+    def test_10_other_artist_same_title_not_found(self):
+        self.assertLess(s('Neon Fox - Afterglow', 4.0, cand('Afterglow', ['Mira Lane'], 240)), UNSURE)
+
+
+class LooseMixAndTags(unittest.TestCase):
+    def test_radio_edit_equals_plain(self):
+        self.assertGreaterEqual(s('Klangwerk - Sunny Day (Radio Edit)', 3.2,
+                                  cand('Sunny Day', ['Klangwerk'], 192)), MATCH)
+        self.assertGreaterEqual(s('Klangwerk - Sunny Day', 3.2,
+                                  cand('Sunny Day - Single Version', ['Klangwerk'], 192)), MATCH)
+
+    def test_clean_and_remaster_are_noise(self):
+        self.assertGreaterEqual(s('Klangwerk - Sunny Day (Clean)', 3.2,
+                                  cand('Sunny Day - Remastered 2009', ['Klangwerk'], 192)), MATCH)
+
+    def test_plain_vs_extended_rejected(self):
+        self.assertLess(s('Nova Kite - Paper Moon', 6.5, cand('Paper Moon - Extended Mix', ['Nova Kite'], 390)), MATCH)
+
+    def test_real_mix_wins_over_radio_edit(self):
+        self.assertEqual(parse_naam('A - B (Radio Edit) (X Remix)')[0]['mix'], 'X Remix')
+
+    def test_tag_artist_lifts_the_cap(self):
+        p = parse_naam('Goosebumps (Extended Mix)', artiest='Cobalt Owl', titel='Goosebumps')
+        self.assertEqual(p, [{'artist': 'Cobalt Owl', 'title': 'Goosebumps', 'mix': 'Extended Mix'}])
+        self.assertGreaterEqual(best(p, 300, [cand('Goosebumps - Extended Mix', ['Cobalt Owl'], 300)])[0], MATCH)
+
+
+class Helpers(unittest.TestCase):
+    def test_parse(self):
+        self.assertEqual(parse_naam('1-06 Killshot')[0], {'artist': None, 'title': 'Killshot', 'mix': ''})
+        self.assertEqual(parse_naam('A - B (X Remix) [Clean]')[0], {'artist': 'A', 'title': 'B', 'mix': 'X Remix'})
+
+    def test_override_uri(self):
+        self.assertEqual(track_uri('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC?si=abc'),
+                         'spotify:track:4uLU6hMCjMI75M1A2tKUQC')
+        self.assertIsNone(track_uri('nonsense'))
+
+    def test_guard(self):
+        self.assertTrue(may_touch('id1', 'DJ · 03 Techno', {'id1'}))
+        self.assertFalse(may_touch('id2', 'DJ · 03 Techno', {'id1'}))  # not in playlists.json
+        self.assertFalse(may_touch('id1', 'My summer', {'id1'}))       # renamed by hand
+
+    def test_folders(self):
+        self.assertEqual(playlist_name('01 Feest & Populair/Meezingers/3 Piek/a.mp3'),
+                         'DJ · 01 Feest & Populair · Meezingers · 3 Piek')
+        self.assertTrue(skipped('11 Sets & Mixes/a.mp3'))
+        self.assertTrue(skipped('03 Techno/_old/a.mp3'))
+        self.assertFalse(skipped('03 Techno/2 Driving/a.mp3'))
+
+
+class RateLimits(unittest.TestCase):
+    """Fake client, no network: 429 handling, throttle, pause file."""
+    def setUp(self):
+        import spotify_sync as S
+        from spotipy import SpotifyException
+        self.S, self.Exc = S, SpotifyException
+        self.sleeps = []
+        p = mock.patch.object(S.time, 'sleep', side_effect=self.sleeps.append)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def fake(self, *answers):
+        calls = []
+
+        class Fake:
+            def search(_, **kw):
+                calls.append(kw)
+                a = answers[len(calls) - 1]
+                if isinstance(a, Exception):
+                    raise a
+                return a
+        return self.S.Throttled(Fake()), calls
+
+    def e429(self, retry_after):
+        headers = {} if retry_after is None else {'Retry-After': str(retry_after)}
+        return self.Exc(429, -1, 'url:\n API rate limit exceeded', reason='QUOTA_EXCEEDED', headers=headers)
+
+    def test_long_retry_after_blocks_without_retrying(self):
+        api, calls = self.fake(self.e429(85643))
+        with self.assertRaises(self.S.Blocked) as cm:
+            api.search(q='x')
+        self.assertEqual((cm.exception.wait, cm.exception.reason), (85643, 'QUOTA_EXCEEDED'))
+        self.assertEqual(len(calls), 1)
+        self.assertLess(max(self.sleeps), 2)  # never slept the block out
+
+    def test_short_retry_after_is_waited_out(self):
+        api, calls = self.fake(self.e429(5), 'ok')
+        self.assertEqual(api.search(q='x'), 'ok')
+        self.assertIn(6, self.sleeps)
+
+    def test_missing_retry_after_counts_as_block(self):
+        api, _ = self.fake(self.e429(None))
+        with self.assertRaises(self.S.Blocked) as cm:
+            api.search(q='x')
+        self.assertEqual(cm.exception.wait, self.S.BLOCK_GUESS)
+
+    def test_calls_are_spaced(self):
+        api, _ = self.fake('a', 'b')
+        api.search(q='1')
+        api.search(q='2')
+        self.assertGreater(self.sleeps[-1], self.S.MIN_GAP - 0.1)
+
+    def test_session_never_retries_429(self):
+        retry = self.S.make_session().get_adapter('https://api.spotify.com').max_retries
+        self.assertFalse(retry.is_retry('GET', 429, has_retry_after=True))
+        self.assertTrue(retry.is_retry('GET', 503))
+
+    def test_stop_writes_pause_file(self):
+        fp = os.path.join(tempfile.mkdtemp(), 'pauze.json')
+        with self.assertRaises(SystemExit):
+            self.S.stop(fp, self.S.Blocked(3600, 'QUOTA_EXCEEDED'))
+        with open(fp, encoding='utf-8') as f:
+            p = json.load(f)
+        self.assertEqual(p['reason'], 'QUOTA_EXCEEDED')
+        self.assertAlmostEqual(p['until'], time.time() + 3600, delta=5)
+
+
+if __name__ == '__main__':
+    unittest.main()
