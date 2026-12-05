@@ -86,6 +86,58 @@ def naam_voorstel(pad, artiest, titel):
     n = re.sub(r'[\\/:*?"<>|]', '', n).strip()
     return n + ext
 
+def _top(d, n):
+    return [[str(k)[:n], round(float(d[k]), 3)] for k in sorted(d, key=d.get, reverse=True)] if d else []
+
+
+def _tegenstrijdig(v):
+    """different genres, or two different levels in one genre (an answer without a level contradicts no level)"""
+    return len({e['genre'] for e in v}) > 1 or any(len({e['niveau'] for e in v if e['genre'] == g and e['niveau']}) > 1 for g in {e['genre'] for e in v})
+
+
+assert _tegenstrijdig([{'genre': '08', 'niveau': '3'}, {'genre': '01-Feest', 'niveau': '3'}])
+assert _tegenstrijdig([{'genre': '08', 'niveau': '3'}, {'genre': '08', 'niveau': '2'}])
+assert not _tegenstrijdig([{'genre': '09', 'niveau': ''}, {'genre': '09', 'niveau': '2'}])
+
+
+def conflicten(G, paden):
+    """{pad: [antwoorden]} voor tracks waar Vincents eigen antwoorden elkaar tegenspreken.
+    Bronnen: app-verplaatsingen + 'besluit Vincent' in het log (niet teruggezet) en de oude antwoordbestanden.
+    Eerst op pad (via het log gevolgd naar de huidige plek), anders op genormaliseerde bestandsnaam."""
+    import glob, collections
+    log = S.log_rows(); nieuw = {}
+    for r in log:
+        nieuw[r['oud pad']] = r['nieuw pad']
+    def nu(p):
+        n = 0
+        while not os.path.exists(os.path.join(S.ROOT, p)) and p in nieuw and n < 30:
+            p = nieuw[p]; n += 1
+        return p if os.path.exists(os.path.join(S.ROOT, p)) else None
+    terug = {r['run'][len('undo-'):] for r in log if r['run'].startswith('undo-')}
+    ev = []                                   # (pad of None, naam, genre, niveau, bron, tijd)
+    for r in log:
+        if r['run'] in terug or not (r['reden'].startswith('app ') or r['reden'].startswith('besluit Vincent')):
+            continue
+        g, t = S.label(r['nieuw pad'], G)
+        if g:
+            ev.append((nu(r['nieuw pad']), r['nieuw pad'], g, t[:1], r['run'], r['tijd']))
+    for f in sorted(glob.glob(os.path.join(S.HERE, 'training_antwoorden*.csv')) + glob.glob(os.path.join(S.HERE, 'antwoorden-*.csv'))):
+        for a in csv.DictReader(open(f, encoding='utf-8-sig'), delimiter=';'):
+            g = S.resolve(a.get('genre') or '', G)
+            if g in G:                        # X, V and unknown genres are no label
+                ev.append((None, re.sub(r'^[A-Z]\d+\s+', '', a.get('bestand') or ''), g, (a.get('energie') or '').strip()[:1],
+                           os.path.basename(f), a.get('tijd', '')))
+    per = collections.defaultdict(list)
+    for pad, naam, g, t, bron, tijd in ev:
+        per[pad or ('naam', S.norm(naam))].append({'genre': g, 'niveau': t, 'bron': bron, 'tijd': tijd})
+    out = {}
+    for p in paden:                           # path answers + name answers that had no path left
+        v = sorted(per.get(p, []) + per.get(('naam', S.norm(p)), []), key=lambda e: e['tijd'])
+        if _tegenstrijdig(v):
+            out[p] = v
+    return out
+
+
 def maak(keuzefile=None):
     from sklearn.preprocessing import StandardScaler
     from sklearn.decomposition import PCA
@@ -93,6 +145,7 @@ def maak(keuzefile=None):
     while S.leer(quiet=True):            # verplaatste tracks eerst opnieuw koppelen
         pass
     G, gm, tm = S._model()
+    oof = S.oof()
     lib = S._load(S.LIB_FP); mens = S.mens_labels(); terug = _terug()
     ef = np.load(os.path.join(S.FP_DIR, 'energie_features.npz'), allow_pickle=True)
     BPM = {p: float(v[1]) for p, v in zip(ef['paths'], ef['vecs']) if not np.isnan(v[1])}
@@ -103,6 +156,7 @@ def maak(keuzefile=None):
         g, t = S.label(p, G)
         if g in G:
             L.append((p, g, t))
+    con = conflicten(G, [p for p, _, _ in L])
     # inbox
     an = list(csv.DictReader(open(S.ANALYSE, encoding='utf-8'))) if os.path.exists(S.ANALYSE) else []
     inb = S._load(S.INBOX_FP)
@@ -133,6 +187,11 @@ def maak(keuzefile=None):
                        'model_genre': [[k, round(float(pr[k]), 3)] for k in top[:3]], 'model_niveau': nk,
                        'twijfel': round(1 - max(q for _, q in nk), 3) if nk else round(1 - float(pr[g]), 3),
                        'buren': [int(k) for k in np.argsort(-sim)[:5]]})
+        go, eo = oof.get(p, (None, None))
+        if not g.startswith('11'):            # sets: sorted by length, not sound
+            tracks[-1].update(oof_genre=_top(go, 99)[:3], oof_niveau=_top(eo, 1))
+        if p in con:
+            tracks[-1]['conflict'] = con[p]
     nieuw = []
     for j, a in enumerate(an):
         i = nb + j; v = inb[a['pad']]; pr, top = S.guess(v, G, gm, tm)

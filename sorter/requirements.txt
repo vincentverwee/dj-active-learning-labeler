@@ -1,0 +1,8 @@
+# Sorter env (WSL Ubuntu 22.04, Python 3.10), the versions maak ran with in the Linux VM on 5 Dec 2026.
+# musicnn==0.1.0 is installed separately with --no-deps (setup-wsl.sh): its own pins clash with TF 2.15.
+essentia-tensorflow==2.1b6.dev1389
+tensorflow-cpu==2.15.1
+numpy==1.26.4
+scikit-learn==1.7.2
+librosa==0.11.0
+soundfile==0.14.0

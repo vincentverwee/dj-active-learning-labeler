@@ -163,16 +163,18 @@
   <div id="trCards" class="cards"></div>
   <div id="trRound" class="cols" hidden>
     <div>
-      <div class="roundhead"><button id="trBack">← genres</button><b id="trTitle"></b><span class="big" id="trProg"></span><span class="tag" id="trGroup"></span></div>
+      <div class="roundhead"><button id="trBack">← back</button><b id="trTitle"></b><span class="big" id="trProg"></span><span class="tag" id="trGroup"></span></div>
       <div class="name" id="trName"></div>
       <div class="hint" id="trPad"></div>
-      <table style="margin:8px 0"><tr><th></th><th>genre</th><th>level</th></tr>
+      <div id="trWhy"></div>
+      <table id="trTable" style="margin:8px 0"><tr><th></th><th>genre</th><th>level</th></tr>
         <tr><th>folder now</th><td id="trNowG"></td><td id="trNowE"></td></tr>
         <tr><th>model</th><td id="trModG"></td><td id="trModE"></td></tr></table>
       <div id="trLabel"></div>
     </div>
-    <aside><div class="mapwrap"><canvas id="trMap" class="map mini"></canvas></div><div id="trBars"></div></aside>
+    <aside id="trAside"><div class="mapwrap"><canvas id="trMap" class="map mini"></canvas></div><div id="trBars"></div></aside>
   </div>
+  <div id="unPanel" hidden></div>
   <div id="trSum" hidden></div>
 </section>
 
@@ -222,6 +224,8 @@ const ALIASES = {
   '90s': '09', rave: '09', leftfield: '10', breaks: '10',
   dub: '12', reggae: '12', chill: '13', downtempo: '13', triphop: '13', dnb: '14',
 };
+// Open cases for the Unsure tile: a part of the file name (any case). Dropped once you answer them there. Edit freely.
+const PINNED = ['Brent Honey', 'Fake ID', 'Full Way Round (Ewan McVicar', 'Fen Violet', 'Innerbloom (H369', 'Vini Vici, Dimitri Vegas, Like Mike - Universal Nation', 'Age Of Love (Jaxson Watson'];
 // One colour per genre code, the same palette as the library map in the README (sorter/portfolio/maak_figuren.py).
 const FAMILY = { '01-Feest': '#f4a261', '01-Meezingers': '#e9c46a', '01-Remixes': '#e76f51', '01': '#f4a261', '02': '#d62828', '03': '#adb5bd',
                  '04': '#c77dff', '05': '#8ac926', '06': '#4cc9f0', '07': '#ff006e', '07b': '#b5179e', '08': '#ffbe0b', '09': '#3a86ff',
@@ -233,6 +237,10 @@ const ECOL = { 1: '#4ea8de', 2: '#f4a261', 3: '#e5484d' }, ENAME = { 1: 'low', 2
 const LIBJ = '_app/bibliotheek.json', INBJ = '_app/inbox.json', VERW = '_Verwijderen (mag weg)';
 const LOGF = '_verplaatslog.csv', MENSF = '_Niet-muziek/_sorteer-tool/menselijke_labels.csv';
 const LOG_HEAD = ['run', 'tijd', 'oud pad', 'nieuw pad', 'reden'], MENS_HEAD = ['pad', 'bron', 'datum'];
+// Unsure tile: every answer with its source and the model's guess; the blind retest answers (never moved, never in menselijke_labels)
+const UNSF = '_Niet-muziek/_sorteer-tool/unsure_antwoorden.csv', CONSF = '_Niet-muziek/_sorteer-tool/consistentie.csv';
+const UNS_HEAD = ['datum', 'pad', 'source', 'queue', 'nu_genre', 'nu_niveau', 'model_genre', 'model_niveau', 'genre', 'niveau'];
+const CONS_HEAD = ['datum', 'pad', 'oud_genre', 'oud_niveau', 'oud_datum', 'genre', 'niveau'];
 const TEST = /[?&](selftest|demo)/.test(location.search), LS = TEST ? 'dj-test-' : 'dj-';  // test runs never touch real marks/crates
 
 const $ = id => document.getElementById(id);
@@ -315,6 +323,7 @@ async function moveFile(from, toDir, name, exact) {
 
 // ---- data: _app/bibliotheek.json + _app/inbox.json (written by the sorter) ----
 let lib = null, inbox = null, libErr = '', inboxErr = '', G = {}, byId = new Map(), byPad = new Map(), loading = false;
+let answers = { mens: new Map(), uns: [], cons: [] };  // menselijke_labels pad -> datum, unsure_antwoorden.csv, consistentie.csv
 const lvName = (g, n) => G[g]?.niveaus.find(s => s[0] === String(n)) || (n ? `${n} ${ENAME[n] || ''}` : '-');
 const gName = g => g === 'DEL' ? 'DEL (verwijderen)' : G[g]?.pad || g || '-';
 function targetDir(g, n) {
@@ -349,7 +358,8 @@ async function load() {
   if (!root || loading) return;
   loading = true; $('refresh').disabled = true; $('refresh').textContent = 'Refreshing…';
   try {
-    const [lt, it, logt] = await Promise.all([readText(LIBJ), readText(INBJ), readText(LOGF)]);
+    const [lt, it, logt, mt, ut, ct] = await Promise.all([LIBJ, INBJ, LOGF, MENSF, UNSF, CONSF].map(readText));
+    answers = { mens: new Map(parseCSV(mt || '').map(r => [r.pad, r.datum])), uns: parseCSV(ut || ''), cons: parseCSV(ct || '') };
     const parse = (txt, file) => { if (txt == null) return [null, `No ${file} in "${root.name}" yet.`]; try { return [JSON.parse(txt), '']; } catch (e) { return [null, `${file} can't be read (${e.message}). Maybe it is still being written: Refresh in a moment.`]; } };
     [lib, libErr] = parse(lt, LIBJ); [inbox, inboxErr] = parse(it, INBJ);
     G = lib?.genres || {};
@@ -393,7 +403,7 @@ async function applyMarks() {
   if (!root || busy) return;
   if (root.requestPermission && await root.requestPermission({ mode: 'readwrite' }) !== 'granted') return status('No write permission on the library root.', true);
   setBusy(true); $('summary').hidden = true;
-  const run = 'app-' + stamp().replace(/[-:]/g, '').replace(' ', '-'), labels = [], sum = { moved: 0, confirmed: 0, skipped: [] };
+  const run = 'app-' + stamp().replace(/[-:]/g, '').replace(' ', '-'), labels = [], uns = [], sum ={ moved: 0, confirmed: 0, skipped: [] };
   try {
     for (const [pad, m] of Object.entries(marks)) {
       status(`Moving… ${sum.moved + sum.confirmed + sum.skipped.length + 1} / ${Object.keys(marks).length}`);
@@ -412,11 +422,14 @@ async function applyMarks() {
         }
       } catch (e) { sum.skipped.push(`${pad}: ${e.name === 'NoModificationAllowedError' ? 'file is locked (open in Rekordbox?)' : e.message}`); continue; }
       if (m.genre !== 'DEL') labels.push({ pad: np, bron: 'app-' + m.bron + (m.m ? ' M' : ''), datum: today() });
+      if (m.genre !== 'DEL' && m.src) uns.push({ datum: today(), pad: np, source: m.src, queue: m.queue, nu_genre: m.was.genre, nu_niveau: m.was.niveau,
+                                                 model_genre: m.model?.genre || '', model_niveau: m.model?.niveau || '', genre: m.genre, niveau: m.niveau });
       delete marks[pad]; saveMarks();
     }
     const have = new Set(parseCSV(await readText(MENSF) || '').map(r => r.pad));
     await appendCSV(MENSF, MENS_HEAD, labels.filter(r => !have.has(r.pad)))
       .catch(e => sum.skipped.push(`menselijke_labels.csv not written: ${e.message}`));
+    await appendCSV(UNSF, UNS_HEAD, uns).catch(e => sum.skipped.push(`unsure_antwoorden.csv not written: ${e.message}`));
   } catch (e) { sum.skipped.push('batch stopped: ' + e.message); }
   finally { setBusy(false); }
   showSummary(`Batch ${run}: ${sum.moved} moved · ${sum.confirmed} confirmed · ${sum.skipped.length} skipped/errors.` +
@@ -458,7 +471,8 @@ function showSummary(txt) { $('sumText').textContent = txt; $('summary').hidden 
 $('sumX').onclick = () => $('summary').hidden = true;
 
 // ---- labeling panel (shared by the 3 views) ----
-// ctx: { t, bron, cur: {genre, niveau} (folder now; Inbox: the suggestion), sug: {genre, niveau}, big: genre code with big energy buttons, dupe, onDone(mark|null), skip() }
+// ctx: { t, bron, cur: {genre, niveau} (folder now; Inbox: the suggestion), sug: {genre, niveau}, big: genre code with big energy buttons, dupe, onDone(mark|null), skip(),
+//        extra: fields stored on the mark (Unsure: src, queue, model), noMark: answer goes to onDone({genre, niveau}) only, no mark, nothing moves (retest) }
 let L = null, drill = null;
 function openLabeler(host, ctx) { L = ctx; drill = null; host.append($('labeler')); $('labeler').hidden = false; renderLabeler(); }
 function closeLabeler() { L = null; $('labeler').hidden = true; }
@@ -494,13 +508,15 @@ function decide(g, n, viaM) {
   if (!L) return;
   if (!g) return status('No genre to take here: pick one.');
   const t = L.t;
-  if (g === 'X') delete marks[t.pad];
+  if (g === 'X') { if (L.noMark) { drill = null; return L.onDone(null); } delete marks[t.pad]; }
   else {
+    if (L.noMark && g === 'DEL') return status('DEL does nothing in a consistency check: pick a genre, or X to skip.');
     if (g !== 'DEL' && !G[g]) return status(`Unknown genre "${g}".`, true);
     const lv = g === 'DEL' || !G[g].niveaus.length ? '' : String(n || '');
     if (g !== 'DEL' && G[g].niveaus.length && !G[g].niveaus.some(s => s[0] === lv)) { status(`Pick an energy 1/2/3 for ${G[g].pad}.`); return pickGenre(g); }
+    if (L.noMark) { drill = null; return L.onDone({ genre: g, niveau: lv }); }
     marks[t.pad] = { genre: g, niveau: lv, bron: L.bron, m: !!viaM, was: { genre: t.genre || '', niveau: t.niveau || '' },
-                     naam: L.bron === 'inbox' ? t.voorstel?.bestandsnaam || '' : '' };
+                     naam: L.bron === 'inbox' ? t.voorstel?.bestandsnaam || '' : '', ...L.extra };
   }
   drill = null; saveMarks();
   const ctx = L; renderLabeler(); ctx.onDone(marks[t.pad] || null);
@@ -741,7 +757,111 @@ function buildRound(tracks, code, niveaus, taken, size = { doubt: 20, other: 10,
   const lv = l => r.filter(x => x.group === 'energy doubt' && x.t.niveau === l).length;
   console.assert(n('energy doubt') === 20 && n('might belong here') === 10 && n('random') === 8 && !r.some(x => x.t.eigen) && lv('1') >= 6 && lv('3') >= 6, 'buildRound failed');
 }
-const tr = { code: null, round: null, k: 0, res: [] };
+// ======== UNSURE: uncertainty sampling on the out-of-fold scores of appdata.py (oof_genre, oof_niveau, conflict) ========
+const margin = ps => ps?.length > 1 ? ps[0][1] - ps[1][1] : null;  // ps sorted high -> low
+const nGenres = t => new Set(t.conflict.map(c => c.genre)).size;
+const fileKey = p => split(p)[1].toLowerCase(), pct = p => Math.round(p * 100) + '%';
+// Queues, least sure first. done: file names already answered in the tile; marked(pad): waiting for "Verplaats".
+function unsureQueues(tracks, done = new Set(), marked = () => false) {
+  const own = {}; for (const t of tracks) if (t.eigen && t.niveau) own[t.genre] = (own[t.genre] || 0) + 1;
+  const free = t => !marked(t.pad) && !done.has(fileKey(t.pad)), pool = tracks.filter(t => !t.eigen && free(t));
+  const rank = (ts, f) => ts.map(t => ({ t, m: f(t) })).filter(x => x.m != null).sort((a, b) => a.m - b.m);
+  return {
+    conflicts: tracks.filter(t => t.conflict && free(t)).sort((a, b) => nGenres(b) - nGenres(a)),  // genre contradictions before level ones
+    pinned: PINNED.map(f => tracks.find(t => fileKey(t.pad).includes(f.toLowerCase()) && free(t))).filter(Boolean),
+    genre: rank(pool, t => margin(t.oof_genre)),
+    // energy within the current genre; under 20 own energy labels (MENS_ALLEEN in sorteer.py) the margin counts half, so it gets there sooner
+    energy: rank(pool.filter(t => t.niveau), t => { const m = margin(t.oof_niveau); return m == null ? null : (own[t.genre] || 0) < 20 ? m / 2 : m; }),
+  };
+}
+const unFilter = (q, gs) => !gs.size ? q : { ...q, genre: q.genre.filter(x => gs.has(x.t.genre)), energy: q.energy.filter(x => gs.has(x.t.genre)) };
+// Session: conflicts, pins, then genre and energy cards in turn; in every block of 5 one card at a random place is a random unlabelled track of that lane.
+function buildUnsure(q, mode = 'mix', size = 25, rnd = Math.random) {
+  const out = [], used = new Set();
+  const add = (t, src, queue) => { if (!t || used.has(t.pad) || out.length >= size) return false; used.add(t.pad); out.push({ t, src, queue }); return true; };
+  if (mode === 'mix' || mode === 'conflict') q.conflicts.forEach(t => add(t, 'conflict', 'conflict'));
+  if (mode === 'mix') q.pinned.forEach(t => add(t, 'pinned', 'pinned'));
+  if (mode === 'conflict') return out;
+  const lanes = mode === 'mix' ? ['genre', 'energy'] : [mode], top = {}, rand = {};
+  for (const l of lanes) { top[l] = q[l].map(x => x.t); rand[l] = [...top[l]]; }
+  const take = (list, pick) => { while (list.length) { const t = pick(list); if (!used.has(t.pad)) return t; } return null; };
+  const first = l => l.shift(), any = l => l.splice(Math.floor(rnd() * l.length), 1)[0];
+  for (let k = 0, slot = 0, miss = 0; out.length < size && miss < 2 * lanes.length; k++) {
+    if (k % 5 === 0) slot = Math.floor(rnd() * 5);
+    const lane = lanes[k % lanes.length], r = k % 5 === slot;
+    miss = add(take(r ? rand[lane] : top[lane], r ? any : first), r ? 'random' : 'uncertain', lane) ? 0 : miss + 1;
+  }
+  return out;
+}
+{ // self-check: low margin first, energy boost under 20 own labels, 1 in 5 random, conflicts first
+  const mk = (k, g, gm, em, own) => ({ pad: `${g}/t${k}.mp3`, genre: g, niveau: '1', eigen: !!own,
+    oof_genre: [[g, .5 + gm / 2], ['x', .5 - gm / 2]], oof_niveau: [['1', .5 + em / 2], ['2', .5 - em / 2]] });
+  const ts = [...Array(60)].map((_, k) => mk(k, 'A', k / 60, k / 60)).concat([...Array(25)].map((_, k) => mk(100 + k, 'B', .9, .9, 1)), [mk(200, 'B', .2, .3)]);
+  let s = 1; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  const q = unsureQueues(ts), at = (l, p) => q[l].findIndex(x => x.t.pad === p), r = buildUnsure(q, 'mix', 25, rnd);
+  ts[30].conflict = [{ genre: 'A', niveau: '1' }, { genre: 'B', niveau: '1' }];
+  const r2 = buildUnsure(unsureQueues(ts), 'mix', 25, rnd);
+  console.assert(q.genre[0].t.pad === 'A/t0.mp3' && at('genre', 'A/t5.mp3') < at('genre', 'A/t50.mp3') && q.genre.every((x, k) => !k || q.genre[k - 1].m <= x.m) &&
+    at('energy', 'A/t24.mp3') < at('energy', 'B/t200.mp3') && at('energy', 'B/t200.mp3') < at('energy', 'A/t40.mp3') &&
+    r.length === 25 && r.filter(x => x.src === 'random').length === 5 && new Set(r.map(x => x.t.pad)).size === 25 && !r.some(x => x.t.eigen) &&
+    r.filter(x => x.queue === 'genre').length >= 12 && r2[0].src === 'conflict' && r2[0].t.pad === 'A/t30.mp3', 'Unsure queues failed');
+}
+const unDone = () => new Set(answers.uns.map(r => fileKey(r.pad)));
+const unQueues = () => unsureQueues(lib.tracks, unDone(), p => !!marks[p]);
+const oofSug = t => { const g = t.oof_genre?.[0]?.[0] || ''; return { genre: g, niveau: g === t.genre ? t.oof_niveau?.[0]?.[0] || '' : '' }; };
+const top2 = (ps, name) => (ps || []).slice(0, 2).map(([c, p]) => `${name(c)} ${pct(p)}`).join(' vs ');
+function whyLine(it) {  // one line on why the model is unsure
+  const t = it.t, g = t.oof_genre || [], e = t.oof_niveau || [];
+  if (it.src === 'conflict') return 'your answers disagree: ' + [...new Set(t.conflict.map(c => c.genre + (c.niveau ? ' lvl ' + c.niveau : '')))].join(' · ');
+  if (it.queue === 'energy') return 'energy: ' + top2(e, n => lvName(t.genre, n)) + (e[0] && e[0][0] !== t.niveau ? ' · model ≠ folder level' : '');
+  return top2(g, c => c) + (g[0] && g[0][0] !== t.genre ? ' · model ≠ folder' : '');
+}
+function renderUnsure() {
+  $('trCards').hidden = true; const box = $('unPanel'), u = tr.unsure, q = unQueues(), qf = unFilter(q, u.genres);
+  box.hidden = false; box.innerHTML = '';
+  const chip = (label, on, fn, col) => { const b = el('button', { className: 'chip' + (on ? ' on' : ''), textContent: label, onclick: fn }); b.style.setProperty('--fam', col || 'var(--acc)'); return b; };
+  box.append(el('div', { className: 'roundhead' }, el('button', { textContent: '← genres', onclick: () => { tr.unsure = null; renderTrainer(); } }), el('b', { textContent: 'Unsure: the tracks the model is least sure about' })),
+    el('div', { className: 'chips' }, ...[['mix', 'Mix (genre + energy)'], ['conflict', `Conflicts ${q.conflicts.length}`], ['genre', `Genre ${qf.genre.length}`], ['energy', `Energy ${qf.energy.length}`]]
+      .map(([m, l]) => chip(l, u.mode === m, () => { u.mode = m; renderUnsure(); }))),
+    el('div', { className: 'chips' }, ...Object.keys(G).sort(sortKey).map(c => chip(c, u.genres.has(c), () => { u.genres.has(c) ? u.genres.delete(c) : u.genres.add(c); renderUnsure(); }, famCol(c)))),
+    el('div', { className: 'filters' }, el('button', { textContent: 'Start 25 cards', onclick: unStart }), el('button', { textContent: 'Consistency check', onclick: retestStart }),
+      `${q.pinned.length} pinned open case${q.pinned.length === 1 ? '' : 's'} · genre chips filter Genre and Energy`),
+    el('p', { className: 'hint', textContent: lib.tracks.some(t => t.oof_genre) ? `Model scores from ${(lib.gemaakt || '?').replace('T', ' ').slice(0, 16)}, out-of-fold. Your answers count at once; "maak de app-data" retrains the model.`
+      : 'No out-of-fold scores in bibliotheek.json yet: ask your Claude session to "maak de app-data".' }),
+    unStats());
+}
+function unStats() {
+  const r = answers.uns.filter(x => x.source === 'random'), re = r.filter(x => x.genre === x.nu_genre && x.model_niveau && x.niveau);
+  const c = answers.cons, ce = c.filter(x => x.genre === x.oud_genre && x.oud_niveau && x.niveau);
+  const rate = (rows, f) => rows.length ? `${pct(rows.filter(f).length / rows.length)} (n=${rows.length})` : '- (n=0)';
+  const row = (label, a, b) => el('tr', {}, el('th', { textContent: label }), el('td', { textContent: a }), el('td', { textContent: b }));
+  return el('div', {}, el('h3', { textContent: 'Honest numbers' }), el('table', { style: 'max-width:620px' },
+    row('', 'genre', 'energy (same genre)'),
+    row('model on random cards', rate(r, x => x.genre === x.model_genre), rate(re, x => x.niveau === x.model_niveau)),
+    row('you vs yourself (retest)', rate(c, x => x.genre === x.oud_genre), rate(ce, x => x.niveau === x.oud_niveau))),
+    el('p', { className: 'hint', textContent: 'Only the random cards measure the model: the uncertain ones make it look worse than it is. The retest is the ceiling the model can reach.' }));
+}
+function unStart() {
+  const round = buildUnsure(unFilter(unQueues(), tr.unsure.genres), tr.unsure.mode);
+  if (!round.length) return status('Nothing in this queue: all labeled, marked or filtered out.');
+  Object.assign(tr, { code: null, title: 'Unsure', retest: false, round, k: 0, res: [] }); renderTrainer();
+}
+// Test-retest: 20 of your own labels from 3+ days ago, blind. Answers go to consistentie.csv only.
+function retestStart() {
+  const cut = new Date(Date.now() - 3 * 864e5).toLocaleString('sv-SE').slice(0, 10), seen = new Set(answers.cons.map(r => r.pad));
+  const pool = lib.tracks.filter(t => t.eigen && (answers.mens.get(t.pad) || '9') <= cut && !seen.has(t.pad) && !marks[t.pad]);
+  if (!pool.length) return status(`Consistency check: none of your labels is from ${cut} or earlier yet (oldest: ${[...answers.mens.values()].filter(Boolean).sort()[0] || '-'}).`);
+  Object.assign(tr, { code: null, title: 'Consistency check (blind)', retest: true, round: shuffle(pool).slice(0, 20).map(t => ({ t, src: 'retest', queue: 'consistency check' })), k: 0, res: [] });
+  renderTrainer();
+}
+async function retestAnswer(t, m) {
+  if (!m) return;  // X = skip
+  const row = { datum: today(), pad: t.pad, oud_genre: t.genre, oud_niveau: t.niveau || '', oud_datum: answers.mens.get(t.pad) || '', genre: m.genre, niveau: m.niveau };
+  answers.cons.push(row);
+  await appendCSV(CONSF, CONS_HEAD, [row]).catch(e => status('consistentie.csv not written: ' + e.message, true));
+}
+
+const tr = { code: null, title: null, unsure: null, retest: false, round: null, k: 0, res: [] };
 const trMap = makeMap($('trMap'), {
   pts: () => lib?.tracks || [], col: t => famCol(t.genre), focus: () => tr.round?.[tr.k]?.t,
   links: () => (tr.round?.[tr.k]?.t.buren || []).map(id => byId.get(id)).filter(Boolean), click: t => play(t), follow: true,
@@ -749,10 +869,15 @@ const trMap = makeMap($('trMap'), {
 $('trBack').onclick = () => { tr.round = null; renderTrainer(); };
 function renderTrainer() {
   const ok = needLib($('trEmpty'), $('trCards'));
-  $('trRound').hidden = $('trSum').hidden = true;
+  $('trRound').hidden = $('trSum').hidden = $('unPanel').hidden = true;
   if (!ok) return;
   if (tr.round) return tr.k < tr.round.length ? trShow() : trSummary();
+  if (tr.unsure) return renderUnsure();
   $('trCards').hidden = false; $('trCards').innerHTML = '';
+  const q = unQueues(), ub = el('button', { className: 'card', onclick: () => { tr.unsure = { mode: 'mix', genres: new Set() }; renderTrainer(); } },
+    el('b', { textContent: 'Unsure' }), `${q.conflicts.length} conflicts · ${q.genre.length} genre · ${q.energy.length} energy · ${q.pinned.length} pinned`,
+    el('div', { className: 'hint', textContent: 'least sure first (out-of-fold) · consistency check' }));
+  ub.style.setProperty('--fam', 'var(--warn)'); $('trCards').append(ub);
   for (const c of Object.keys(G).sort(sortKey)) {
     const ts = lib.tracks.filter(t => t.genre === c), own = ts.filter(t => t.eigen).length, tw = ts.reduce((s, t) => s + (t.twijfel || 0), 0) / (ts.length || 1);
     const bar = el('div', { className: 'prog' }, el('i')); bar.firstChild.style.width = (ts.length ? own / ts.length * 100 : 0) + '%';
@@ -764,33 +889,44 @@ function renderTrainer() {
 function trStart(c) {
   const round = buildRound(lib.tracks, c, G[c].niveaus, p => !!marks[p]);
   if (!round.length) return status(`Nothing left to train in ${G[c].pad}: all labeled or marked.`);
-  Object.assign(tr, { code: c, round, k: 0, res: [] }); renderTrainer();
+  Object.assign(tr, { code: c, title: null, retest: false, round, k: 0, res: [] }); renderTrainer();
 }
 function trShow() {
   $('trCards').hidden = true; $('trRound').hidden = false;
-  const { t, group } = tr.round[tr.k], mt = modelTop(t);
-  $('trTitle').textContent = G[tr.code].pad; $('trProg').textContent = `${tr.k + 1} / ${tr.round.length}`; $('trGroup').textContent = group;
-  $('trName').textContent = t.naam; $('trPad').textContent = `${t.pad} · ${t.bpm || '?'} BPM · doubt ${Math.round((t.twijfel || 0) * 100)}%`;
+  const it = tr.round[tr.k], t = it.t, un = !!it.src, blind = it.src === 'retest';  // un: Unsure card, scores are out-of-fold
+  const mt = !un ? modelTop(t) : it.queue === 'energy' ? { genre: t.genre, niveau: t.oof_niveau?.[0]?.[0] || '' } : oofSug(t);
+  $('trTitle').textContent = tr.code ? G[tr.code].pad : tr.title; $('trProg').textContent = `${tr.k + 1} / ${tr.round.length}`; $('trGroup').textContent = it.group || it.queue;
+  $('trName').textContent = t.naam; $('trPad').textContent = blind ? '' : `${t.pad} · ${t.bpm || '?'} BPM` + (un ? '' : ` · doubt ${Math.round((t.twijfel || 0) * 100)}%`);
+  $('trWhy').textContent = un && !blind ? whyLine(it) : ''; $('trTable').hidden = $('trAside').hidden = blind;
   $('trNowG').textContent = gName(t.genre); $('trNowE').textContent = lvName(t.genre, t.niveau);
-  $('trModG').textContent = gName(mt.genre); $('trModE').textContent = lvName(mt.genre, mt.niveau);
-  $('trBars').innerHTML = ''; $('trBars').append(...modelBars(t));
-  openLabeler($('trLabel'), { t, bron: 'trainer', cur: { genre: t.genre, niveau: t.niveau }, sug: mt, big: tr.code,
-    onDone: m => { tr.res.push({ t, m }); tr.k++; renderTrainer(); }, skip: () => { tr.k++; renderTrainer(); } });
+  $('trModG').textContent = un ? top2(t.oof_genre, gName) : gName(mt.genre); $('trModE').textContent = un ? top2(t.oof_niveau, n => lvName(t.genre, n)) : lvName(mt.genre, mt.niveau);
+  $('trBars').innerHTML = ''; $('trBars').append(...modelBars(un ? { ...t, model_genre: t.oof_genre, model_niveau: t.oof_niveau } : t));
+  const next = () => { tr.k++; renderTrainer(); };
+  openLabeler($('trLabel'), { t, bron: un ? 'unsure-' + it.src : 'trainer', cur: blind ? null : { genre: t.genre, niveau: t.niveau }, sug: blind ? null : mt,
+    big: blind ? null : un ? t.genre : tr.code, noMark: blind,
+    extra: un && !blind ? { src: it.src, queue: it.queue, model: { genre: t.oof_genre?.[0]?.[0] || '', niveau: t.oof_niveau?.[0]?.[0] || '' } } : null,
+    onDone: m => { if (blind) retestAnswer(t, m); tr.res.push({ t, m }); next(); }, skip: next });
   if (loadedPad !== t.pad) play(t);
   trMap.draw();
 }
-// Backspace: previous track of the round (also from the summary); its mark stays, so you can relabel it
+// Backspace: previous track of the round (also from the summary); its mark stays, so you can relabel it. Not in the retest: that answer is already saved.
 function trPrev() {
-  if (view !== 'trainer' || !tr.round || !tr.k) return;
+  if (view !== 'trainer' || !tr.round || !tr.k || tr.retest) return;
   tr.k--; if (tr.res.at(-1)?.t === tr.round[tr.k].t) tr.res.pop();
   renderTrainer();
 }
 function trSummary() {
-  const n = f => tr.res.filter(f).length, box = $('trSum'); box.hidden = false; box.innerHTML = '';
-  box.append(el('div', { className: 'name', textContent: `Round ${G[tr.code].pad} done` }),
+  const n = f => tr.res.filter(f).length, box = $('trSum'), done = tr.title || G[tr.code].pad; box.hidden = false; box.innerHTML = '';
+  const back = el('button', { textContent: '← back', onclick: () => { tr.round = null; renderTrainer(); } });
+  if (tr.retest) {
+    const a = tr.res.filter(r => r.m), g = a.filter(r => r.m.genre === r.t.genre), e = g.filter(r => r.t.niveau && r.m.niveau);
+    return box.append(el('div', { className: 'name', textContent: 'Consistency check done' }),
+      el('p', { textContent: `You agreed with yourself: genre ${g.length}/${a.length} · energy ${e.filter(r => r.m.niveau === r.t.niveau).length}/${e.length} (same genre only).` }),
+      el('p', { className: 'hint', textContent: 'Nothing moved, menselijke_labels.csv untouched. Saved to consistentie.csv.' }), back);
+  }
+  box.append(el('div', { className: 'name', textContent: `Round ${done} done` }),
     el('p', { textContent: `${n(r => r.m && r.m.genre === r.m.was.genre && r.m.niveau === r.m.was.niveau)} kept · ${n(r => r.m && r.m.genre === r.m.was.genre && r.m.niveau !== r.m.was.niveau)} moved level · ${n(r => r.m && r.m.genre !== r.m.was.genre)} moved genre · ${tr.round.length - n(r => r.m)} skipped / X` }),
-    el('p', { className: 'hint', textContent: 'Nothing has moved yet: press "Verplaats" in the orange bar to apply the marks.' }),
-    el('button', { textContent: '← genres', onclick: () => { tr.round = null; renderTrainer(); } }));
+    el('p', { className: 'hint', textContent: 'Nothing has moved yet: press "Verplaats" in the orange bar to apply the marks.' }), back);
 }
 
 // ======== INBOX ========
@@ -1026,7 +1162,7 @@ async function selftest() {
     await load();
     ok(lib.tracks.length === 2 && inbox.tracks.length === 1, tag + 'load');
     marks = {
-      '03 Techno/2 Driving/A - One.mp3': { genre: '03', niveau: '3', bron: 'trainer', m: false },
+      '03 Techno/2 Driving/A - One.mp3': { genre: '03', niveau: '3', bron: 'trainer', m: false, was: { genre: '03', niveau: '2' }, src: 'random', queue: 'energy', model: { genre: '03', niveau: '2' } },
       '03 Techno/1 Warm-up/B - Two.mp3': { genre: '03', niveau: '1', bron: 'explorer', m: false },
       '00 Inbox/01 c.mp3': { genre: '12', niveau: '', bron: 'inbox', m: true, naam: 'C - Three' },
       'missing.mp3': { genre: '03', niveau: '1', bron: 'explorer' },
@@ -1041,6 +1177,8 @@ async function selftest() {
     const mens = parseCSV(await readText(MENSF));
     ok(mens.length === 3 && mens.some(r => r.pad === '03 Techno/3 Piek & Hard/A - One (2).mp3' && r.bron === 'app-trainer') && mens.some(r => r.bron === 'app-inbox M'), tag + 'menselijke_labels ' + JSON.stringify(mens));
     ok(lib.tracks.find(t => t.id === 1).niveau === '3' && !inbox.tracks.length, tag + 'stale JSON replayed from the log');
+    const uns = parseCSV(await readText(UNSF) || '');
+    ok(uns.length === 1 && uns[0].source === 'random' && uns[0].pad === '03 Techno/3 Piek & Hard/A - One (2).mp3' && uns[0].model_niveau === '2' && uns[0].niveau === '3', tag + 'unsure_antwoorden ' + JSON.stringify(uns));
     ok(Object.keys(marks).join() === 'missing.mp3', tag + 'failed mark kept');
     const res = await undoRun(app[0].run, log);
     ok(res.n === 2 && !res.errs.length, tag + 'undo ' + JSON.stringify(res));
@@ -1048,6 +1186,13 @@ async function selftest() {
     ok(await has('03 Techno/3 Piek & Hard/A - One.mp3') && await has('12 Reggae & Dub/C - Three.mp3'), tag + 'collision files untouched');
     ok(parseCSV(await readText(LOGF)).filter(r => r.run === 'undo-' + app[0].run).length === 2, tag + 'undo logged');
     ok(lib.tracks.find(t => t.id === 1).niveau === '2' && inbox.tracks.length === 1, tag + 'data back after undo');
+    // retest: a blind answer goes to consistentie.csv, makes no mark and moves nothing
+    const rt = lib.tracks.find(t => t.id === 2); let got;
+    openLabeler($('trLabel'), { t: rt, cur: null, sug: null, noMark: true, onDone: m => got = m });
+    decide('03', '3'); closeLabeler(); await retestAnswer(rt, got);
+    const cons = parseCSV(await readText(CONSF) || '');
+    ok(got?.genre === '03' && got.niveau === '3' && !marks[rt.pad] && cons.length === 1 && cons[0].oud_niveau === '1' && cons[0].oud_datum === '2000-01-01' &&
+       cons[0].niveau === '3' && await has(rt.pad), tag + 'retest ' + JSON.stringify(cons));
   }
   FileSystemFileHandle.prototype.move = realMove; marks = {}; saveMarks();
   const msg = fails.length ? 'SELFTEST FAILED: ' + fails.join(' | ') : 'SELFTEST OK (move + copy fallback, rename, collision, log, labels, undo)';

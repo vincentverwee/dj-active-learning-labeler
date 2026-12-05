@@ -307,6 +307,25 @@ built with AI coding assistants (Claude Code / Claude).
 The live sorter lives on my USB library and is edited there; this repo holds a snapshot.
 Fingerprints, models and my track lists are not in the repo.
 
+## Setup
+
+The sorter runs in **WSL (Ubuntu 22.04)**, not in Windows Python: `essentia-tensorflow`
+has no Windows build, and the stored fingerprints and labels use Linux-style `/` paths.
+Ubuntu 22.04 ships Python 3.10, the version the sorter was built on (TF 2.15 needs numpy < 2).
+
+1. Once, in an admin PowerShell: `wsl --install -d Ubuntu-22.04`, then reboot.
+2. Double-click `setup-wsl.bat` in the sorter folder. It installs ffmpeg and a venv in
+   `~/djsorter` with the pinned versions from `requirements.txt` (`musicnn` with `--no-deps`).
+3. Double-click `run-maak.bat` to write the app data, or `run-analyse.bat` to analyse the
+   inbox (it repeats until `KLAAR`). Both only analyse; neither moves music.
+
+`bash wsl-run.sh check` re-fingerprints 3 tracks and compares them with the stored ones, to
+make sure a new environment produces the same kind of fingerprint.
+
+> **Keep the three Discogs model files** in `fingerprints/` (`discogs-effnet-bs64-1.pb`,
+> `genre_discogs400-discogs-effnet-1.pb` and `.json`). Never move, rename or delete them: every
+> fingerprint depends on them and they may not be downloadable again.
+
 ## Run it yourself
 
 **The app:** open `app/index.html` in Chrome or Edge and pick your library root (read/write).
@@ -319,8 +338,8 @@ private storage, then loads the examples with generated tones. Keys:
 
 **The sorter** expects to sit two folders below your library root
 (`<library>/<any folder>/<sorter folder>/sorteer.py`), with numbered genre folders in the root
-(`02 House`, `03 Techno/2 Driving`, …). It needs Python with `essentia-tensorflow`, `musicnn`,
-`scikit-learn`, `librosa` and `matplotlib`, plus these Essentia models in a `fingerprints/`
+(`02 House`, `03 Techno/2 Driving`, …). It needs the environment from [Setup](#setup) (plus `matplotlib`
+for the portfolio figures), and these Essentia models in a `fingerprints/`
 folder next to the script:
 
 - https://essentia.upf.edu/models/feature-extractors/discogs-effnet/discogs-effnet-bs64-1.pb

@@ -21,3 +21,6 @@ __pycache__/
 # Spotify sync: client id and login token
 spotify/.env
 spotify/.cache*
+
+# Private Claude Code instructions
+CLAUDE.md

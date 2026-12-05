@@ -365,6 +365,8 @@ def mens_labels():
 
 
 def _mens_write(rows):
+    # one row per pad (the oldest): following moves can make two old rows point at the same new pad
+    seen = set(); rows = [r for r in rows if not (r['pad'] in seen or seen.add(r['pad']))]
     w = csv.DictWriter(open(MENS, 'w', newline='', encoding='utf-8-sig'), fieldnames=['pad', 'bron', 'datum'], delimiter=';')
     w.writeheader(); w.writerows(rows)
 
@@ -376,34 +378,82 @@ def mens_toevoegen(paden, bron):
     rows += [{'pad': p, 'bron': bron, 'datum': d} for p in paden if p not in have]
     _mens_write(rows)
 
-def _model():
-    import numpy as np
+def _mk(k, n):
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
     from sklearn.decomposition import PCA
     from sklearn.linear_model import LogisticRegression
+    return make_pipeline(StandardScaler(), PCA(min(k, n - 1), random_state=0), LogisticRegression(C=0.003, max_iter=4000))
+
+
+def _train_data():
+    """G, rijen (pad, genre, niveau), X, y en per genre de energie-rijen + gewichten, zoals het model ze gebruikt"""
+    import numpy as np
     G = genres()
     lib = _load(LIB_FP)
     rows = [(p, *label(p, G)) for p in lib]
     rows = [r for r in rows if r[1]]
     X = np.stack([lib[p] for p, _, _ in rows])
     y = np.array([g for _, g, _ in rows])
-    mk = lambda k: make_pipeline(StandardScaler(), PCA(min(k, len(X) - 1), random_state=0),
-                                 LogisticRegression(C=0.003, max_iter=4000))
-    gm = mk(256).fit(X, y)
     # energie: Vincents eigen labels tellen MENS_GEWICHT keer; vanaf MENS_ALLEEN eigen labels enkel die
     mens = mens_labels()
     h = np.array([p in mens for p, _, _ in rows])
-    tm = {}
-    for g, (_, tiers) in G.items():
+    energie = {}
+    for g in G:
         idx = [i for i, (_, gg, t) in enumerate(rows) if gg == g and t]
         eigen = [i for i in idx if h[i]]
         if len(eigen) >= MENS_ALLEEN and len({rows[i][2] for i in eigen}) >= 2:
             idx = eigen
         if len({rows[i][2] for i in idx}) >= 2:
-            w = np.where(h[idx], MENS_GEWICHT, 1.0)
-            tm[g] = mk(min(32, len(idx) - 1)).fit(X[idx], np.array([rows[i][2] for i in idx]), logisticregression__sample_weight=w)
+            energie[g] = (idx, np.where(h[idx], MENS_GEWICHT, 1.0))
+    return G, rows, X, y, energie
+
+
+def _model():
+    import numpy as np
+    G, rows, X, y, energie = _train_data()
+    gm = _mk(256, len(X)).fit(X, y)
+    tm = {g: _mk(32, len(idx)).fit(X[idx], np.array([rows[i][2] for i in idx]), logisticregression__sample_weight=w)
+          for g, (idx, w) in energie.items()}
     return G, gm, tm
+
+
+def _cv_proba(X, y, k, w=None):
+    """Out-of-fold kansen: elke track gescoord door een model dat zijn eigen label niet zag.
+    Klassen met < 2 tracks worden overgeslagen (rij None); folds = min(5, kleinste klasse)."""
+    import numpy as np, collections
+    from sklearn.model_selection import StratifiedKFold, cross_val_predict
+    c = collections.Counter(y)
+    keep = np.array([c[v] >= 2 for v in y])
+    out = [None] * len(y)
+    classes = sorted(set(y[keep]))                       # cross_val_predict orders columns like np.unique
+    if len(classes) < 2:
+        return out
+    folds = min(5, min(c[v] for v in classes))
+    n = int(keep.sum()); n_train = n - -(-n // folds)    # smallest training fold
+    P = cross_val_predict(_mk(k, n_train), X[keep], y[keep], cv=StratifiedKFold(folds, shuffle=True, random_state=0),
+                          method='predict_proba', params=None if w is None else {'logisticregression__sample_weight': w[keep]})
+    for i, row in zip(np.flatnonzero(keep), P):
+        out[i] = dict(zip(classes, map(float, row)))
+    return out
+
+
+def oof():
+    """{pad: (genre-kansen, energie-kansen binnen het huidige genre of None)}, alles out-of-fold."""
+    import numpy as np
+    G, rows, X, y, energie = _train_data()
+    gp, ep = _cv_proba(X, y, 256), [None] * len(rows)
+    for g, (idx, w) in energie.items():
+        yt = np.array([rows[i][2] for i in idx])
+        for i, r in zip(idx, _cv_proba(X[idx], yt, 32, w)):
+            ep[i] = r
+        trained = set(idx)
+        rest = [i for i, (_, gg, t) in enumerate(rows) if gg == g and t and i not in trained]
+        if rest:                                         # not trained on (MENS_ALLEEN): the full model is already out-of-sample
+            m = _mk(32, len(idx)).fit(X[idx], yt, logisticregression__sample_weight=w)
+            for i, row in zip(rest, m.predict_proba(X[rest])):
+                ep[i] = dict(zip(m.classes_, map(float, row)))
+    return {p: (gp[i], ep[i]) for i, (p, _, _) in enumerate(rows)}
 
 
 def guess(vec, G, gm, tm):
