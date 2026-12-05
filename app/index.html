@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="nl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DJ Library Sorter Model</title>
+<title>DJ Library</title>
 <style>
   :root { --bg:#111; --panel:#1b1b1b; --line:#2c2c2c; --fg:#eee; --dim:#8f8f8f; --acc:#4fc3f7; --ok:#81c784; --warn:#ffb74d; --bad:#ef5350; }
   * { box-sizing: border-box; }
@@ -13,17 +13,22 @@
   h3 { font-size: 13px; color: var(--dim); font-weight: 600; margin: 12px 0 4px; }
   button { font: inherit; font-size: 14px; background: var(--panel); color: var(--fg); border: 1px solid #3a3a3a; border-radius: 6px; padding: 5px 11px; cursor: pointer; }
   button:hover { border-color: var(--acc); }
+  button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
   .tab { font-size: 16px; padding: 6px 18px; }
   .tab.on { border-color: var(--acc); color: var(--acc); }
-  #pending { color: var(--warn); margin-left: auto; }
+  .grow { margin-left: auto; }
   #reopen { border-color: var(--acc); }
-  #markbar { flex-basis: 100%; display: flex; gap: 10px; align-items: center; margin: 4px -14px -8px; padding: 6px 14px; background: #2a2112; border-top: 1px solid var(--warn); }
+  #markbar { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px -14px -8px; padding: 6px 14px; background: #2a2112; border-top: 1px solid var(--warn); }
+  #mbList { flex-basis: 100%; max-height: 35vh; overflow: auto; }
   button:disabled { opacity: .5; cursor: default; border-color: #3a3a3a; }
   #apply { border-color: var(--warn); color: var(--warn); font-weight: 700; }
   #status { min-height: 1.4em; color: var(--dim); font-size: 14px; padding: 4px 14px; }
   #status.err { color: var(--bad); font-weight: 700; }
   #summary button { float: right; padding: 0 8px; }
   #summary { margin: 4px 14px; padding: 8px 12px; background: #182418; border-left: 3px solid var(--ok); white-space: pre-wrap; font-size: 14px; }
+  #summary.err { background: #2a2112; border-left-color: var(--warn); }
+  .list th.asc::after { content: ' ▲'; } .list th.desc::after { content: ' ▼'; }
+  .ask { font-size: 18px; font-weight: 700; margin: 10px 0 4px; }
   .view { padding: 4px 14px; }
   .empty { padding: 40px 10px; color: var(--dim); font-size: 18px; }
   .note { color: var(--dim); font-size: 14px; border-left: 3px solid var(--acc); padding: 4px 10px; margin-bottom: 10px; }
@@ -42,7 +47,7 @@
   #exMap { height: 56vh; }
   canvas.mini { aspect-ratio: 4 / 3; }
   .tip { position: absolute; pointer-events: none; background: #000d; border: 1px solid #444; border-radius: 4px; padding: 3px 7px; font-size: 13px; white-space: nowrap; }
-  .hint { font-size: 13px; color: #777; }
+  .hint { font-size: 13px; color: #888; }
   table { border-collapse: collapse; width: 100%; }
   td, th { padding: 3px 8px; border-bottom: 1px solid var(--line); text-align: left; font-size: 14px; }
   th { color: var(--dim); font-weight: 400; }
@@ -106,7 +111,7 @@
   #opts li { padding: 4px 10px; border-radius: 4px; cursor: pointer; }
   #opts li.sel { background: var(--acc); color: #000; }
   /* player */
-  #player { position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; background: #151515; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 280px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 14px; }
+  #player { position: fixed; bottom: 0; left: 0; right: 0; z-index: 6; background: #151515; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 280px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 14px; }
   #pplay { font-size: 20px; width: 46px; }
   #ptitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #wave { width: 100%; height: 70px; background: var(--panel); border-radius: 6px; cursor: pointer; display: block; }
@@ -122,12 +127,12 @@
   <button class="tab" data-v="explorer">Explorer</button>
   <button class="tab" data-v="trainer">Trainer</button>
   <button class="tab" data-v="inbox">Inbox</button>
-  <span id="pending"></span>
+  <span class="grow"></span>
   <button id="reopen" hidden></button>
   <button id="pick" title="Pick your library root (e.g. Music\USB)">Library root…</button>
   <button id="undo" title="Move the last batch of the app back">Undo last batch</button>
   <button id="refresh" title="Reload the JSON files (R)">Refresh</button>
-  <div id="markbar" hidden><span id="mbText"></span><button id="apply"></button><button id="clearMarks">Clear marks</button></div>
+  <div id="markbar" hidden><span id="mbText"></span><button id="mbShow">Show</button><button id="apply"></button><button id="clearMarks">Clear marks</button><ul class="plain" id="mbList" hidden></ul></div>
 </header>
 <div id="status">Pick your library root. Chrome or Edge only.</div>
 <div id="summary" hidden><button id="sumX" title="Close">×</button><span id="sumText"></span></div>
@@ -145,7 +150,7 @@
       </div>
       <div class="chips" id="fgenres"></div>
       <div class="mapwrap"><canvas id="exMap" class="map"></canvas></div>
-      <div class="hint">scroll = zoom · drag = pan · click = play · double-click = whole map</div>
+      <div class="hint">scroll = zoom · drag = pan · click = play · double-click = whole map<span id="eLeg" hidden> · energy: <b style="color:#4ea8de">● low</b> <b style="color:#f4a261">● mid</b> <b style="color:#e5484d">● peak</b></span></div>
       <div class="scroll"><table class="list" id="exList"><thead><tr><th></th><th data-k="naam">name</th><th data-k="genre">genre</th><th data-k="niveau">level</th><th data-k="bpm">BPM</th><th data-k="duur">length</th><th></th></tr></thead><tbody></tbody></table></div>
       <div class="hint" id="exCount"></div>
     </div>
@@ -153,7 +158,7 @@
       <div id="exDetail" class="hint">Click a dot or a row.</div>
       <div id="exLabel"></div>
       <div class="crate">
-        <div class="filters"><b>Crate</b> <select id="crSel"></select><button id="crNew">New</button><button id="crDel">Delete</button></div>
+        <div class="filters"><b>Crate</b> <select id="crSel"></select><input id="crName" size="10" title="Rename this crate (Enter)"><button id="crNew">New</button><button id="crDel">Delete</button></div>
         <ul class="plain" id="crList"></ul>
         <div class="hint" id="crTotal"></div>
         <div class="filters"><button id="crM3u">Export M3U8</button><button id="crCsv">Export CSV</button></div>
@@ -206,7 +211,7 @@
   <div id="lbig"></div>
   <div id="ldrill" hidden></div>
   <div id="lgrid"></div>
-  <div class="legend">white outline = folder now · blue dot = suggestion (M) · green = marked. Last click marks; nothing moves until "Verplaats".</div>
+  <div class="legend">white outline = folder now · blue dot = suggestion (M) · green = marked. Last click marks; nothing moves until "Move".</div>
 </div>
 <div id="search" hidden><input id="q" placeholder="genre: type to filter (03, techno, dnb, feest…), ↑↓, Enter, Esc"><ul id="opts"></ul></div>
 
@@ -214,13 +219,14 @@
   <button id="pplay">▶</button>
   <div><div id="ptitle">—</div><div id="time"></div></div>
   <canvas id="wave"></canvas>
-  <span></span>
 </div>
 
 <footer id="keys">
-  <span><kbd>Space</kbd> play/pause</span><span><kbd>←</kbd><kbd>→</kbd> ±10s</span><span><kbd>↑</kbd><kbd>↓</kbd> ±25%</span><span><kbd>K</kbd> skim</span>
-  <span><kbd>Enter</kbd> keep current / accept suggestion (Inbox)</span><span><kbd>M</kbd> take suggestion</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> energy</span><span><kbd>G</kbd>/<kbd>/</kbd> genre search</span>
-  <span><kbd>X</kbd> decide later (unmark)</span><span><kbd>V</kbd>/<kbd>Del</kbd> DEL</span><span><kbd>S</kbd> skip</span><span><kbd>Backspace</kbd> back (Trainer)</span><span><kbd>Esc</kbd> close</span><span><kbd>R</kbd>/<kbd>F5</kbd> refresh</span><span><kbd>?</kbd> hide keys</span>
+  <span><kbd>Space</kbd> play/pause</span><span data-in="labeler none"><kbd>←</kbd><kbd>→</kbd> ±10s</span><span data-in="labeler none"><kbd>↑</kbd><kbd>↓</kbd> ±25% (they don't scroll)</span><span><kbd>K</kbd> skim</span>
+  <span data-in="labeler"><kbd>Enter</kbd> keep current / accept suggestion (Inbox)</span><span data-in="labeler"><kbd>M</kbd> take suggestion</span><span data-in="labeler"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> energy</span><span data-in="labeler"><kbd>G</kbd>/<kbd>/</kbd> genre search</span>
+  <span data-in="labeler"><kbd>X</kbd> decide later (unmark)</span><span data-in="labeler"><kbd>V</kbd>/<kbd>Del</kbd> delete (DEL)</span><span data-in="labeler"><kbd>S</kbd> skip (Trainer, Inbox)</span><span data-in="labeler"><kbd>Backspace</kbd> back (Trainer)</span><span data-in="labeler"><kbd>Esc</kbd> close</span>
+  <span data-in="compare"><kbd>←</kbd> A · <kbd>→</kbd> B · <kbd>↓</kbd> about the same</span><span data-in="compare"><kbd>↑</kbd> flip A/B</span><span data-in="compare"><kbd>S</kbd> skip</span><span data-in="compare"><kbd>Backspace</kbd> undo last answer</span>
+  <span><kbd>R</kbd>/<kbd>F5</kbd> refresh</span><span><kbd>?</kbd> hide keys</span>
 </footer>
 
 <script>
@@ -260,6 +266,15 @@ const stamp = () => new Date().toLocaleString('sv-SE');  // "2026-12-04 18:30:00
 const nowISO = () => stamp().replace(' ', 'T'), today = () => stamp().slice(0, 10);
 const fmt = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
 function status(msg, err) { $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
+// Two clicks instead of a confirm() dialog: the first relabels the button for 5 s. label() returns null to refuse.
+function arm(btn, label, fn) {
+  const base = btn.textContent; let t = null;
+  btn.onclick = () => {
+    if (t) { clearTimeout(t); t = null; btn.textContent = base; return fn(); }
+    const l = label(); if (!l) return;
+    btn.textContent = l; t = setTimeout(() => { t = null; btn.textContent = base; }, 5000);
+  };
+}
 document.addEventListener('click', e => e.target.closest('button')?.blur());  // so Space/Enter don't re-press buttons
 document.addEventListener('change', e => /range|checkbox|select/.test(e.target.type) && e.target.blur());
 
@@ -335,7 +350,7 @@ let lib = null, inbox = null, libErr = '', inboxErr = '', G = {}, byId = new Map
 let answers = { mens: new Map(), uns: [], cons: [], verg: [] };  // menselijke_labels pad -> datum, unsure_antwoorden.csv, consistentie.csv, vergelijkingen.csv
 let moved = new Map();  // _verplaatslog.csv: old path -> new path, to follow answers to where the file is now
 const lvName = (g, n) => G[g]?.niveaus.find(s => s[0] === String(n)) || (n ? `${n} ${ENAME[n] || ''}` : '-');
-const gName = g => g === 'DEL' ? 'DEL (verwijderen)' : G[g]?.pad || g || '-';
+const gName = g => g === 'DEL' ? 'DEL (delete)' : G[g]?.pad || g || '-';
 function targetDir(g, n) {
   if (g === 'DEL') return VERW;
   const x = G[g]; if (!x) throw new Error('unknown genre ' + g);
@@ -392,20 +407,25 @@ $('pick').onclick = async () => {
   try { const h = await showDirectoryPicker({ id: 'dj-library', mode: 'readwrite' }); remember('root', h); useRoot(h); } catch {}
 };
 $('refresh').onclick = load;
-addEventListener('focus', () => L || load());  // shortcut: no auto-reload while labeling (would close the panel); press R
+addEventListener('focus', () => L || busy || load());  // shortcut: no auto-reload while labeling (would close the panel); press R
 
-// ---- marks: decisions waiting for "Verplaats" (localStorage) ----
+// ---- marks: decisions waiting for "Move" (localStorage) ----
 let marks = JSON.parse(localStorage[LS + 'marks'] || '{}');
 function saveMarks() { localStorage[LS + 'marks'] = JSON.stringify(marks); renderMarkbar(); }
 function renderMarkbar() {
-  const n = Object.keys(marks).length;
-  $('pending').textContent = n ? `${n} pending` : '';
+  const n = Object.keys(marks).length, ul = $('mbList');
   $('markbar').hidden = !n;
   $('mbText').textContent = `${n} track${n === 1 ? '' : 's'} marked`;
-  $('apply').textContent = `Verplaats ${n} track${n === 1 ? '' : 's'}`;
+  $('apply').textContent = `Move ${n} track${n === 1 ? '' : 's'}`;
+  $('mbShow').textContent = ul.hidden ? 'Show' : 'Hide';
+  ul.innerHTML = '';
+  if (!ul.hidden) for (const [pad, m] of Object.entries(marks)) ul.append(el('li', { title: pad }, el('b', { textContent: split(pad)[1] }),
+    el('span', { textContent: '→ ' + gName(m.genre) + (m.niveau ? ' · ' + lvName(m.genre, m.niveau) : '') }),
+    el('button', { textContent: '✕', title: 'unmark', onclick: () => { delete marks[pad]; saveMarks(); renderView(); } })));
 }
 const check = t => marks[t.pad] ? el('span', { className: 'chk', textContent: '✓', title: 'marked: ' + gName(marks[t.pad].genre) + (marks[t.pad].niveau ? ' · ' + marks[t.pad].niveau : '') }) : '';
-$('clearMarks').onclick = () => { marks = {}; saveMarks(); renderView(); };
+$('mbShow').onclick = () => { $('mbList').hidden = !$('mbList').hidden; renderMarkbar(); };
+arm($('clearMarks'), () => `Click again: clear ${Object.keys(marks).length} marks`, () => { marks = {}; saveMarks(); renderView(); });
 
 let busy = false;
 function setBusy(b) { busy = b; for (const id of ['apply', 'undo', 'refresh']) $(id).disabled = b; }
@@ -444,7 +464,7 @@ async function applyMarks() {
   } catch (e) { sum.skipped.push('batch stopped: ' + e.message); }
   finally { setBusy(false); }
   showSummary(`Batch ${run}: ${sum.moved} moved · ${sum.confirmed} confirmed · ${sum.skipped.length} skipped/errors.` +
-    (sum.skipped.length ? '\n' + sum.skipped.join('\n') : '') + (sum.moved ? '\nRekordbox: run Relocate for moved tracks.' : ''));
+    (sum.skipped.length ? '\n' + sum.skipped.join('\n') : '') + (sum.moved ? '\nRekordbox: run Relocate for moved tracks.' : ''), sum.skipped.length);
   await load();
   return sum;
 }
@@ -474,19 +494,21 @@ async function undoRun(run, log) {
       } catch (e) { errs.push(`${r['nieuw pad']}: ${e.message}`); }
     }
   } finally { setBusy(false); }
-  showSummary(`Undo ${run}: ${n} moved back` + (errs.length ? `, ${errs.length} failed:\n` + errs.join('\n') : '.') + (n ? '\nRekordbox: run Relocate for moved tracks.' : ''));
+  showSummary(`Undo ${run}: ${n} moved back` + (errs.length ? `, ${errs.length} failed:\n` + errs.join('\n') : '.') + (n ? '\nRekordbox: run Relocate for moved tracks.' : ''), errs.length);
   await load();
   return { n, errs };
 }
-function showSummary(txt) { $('sumText').textContent = txt; $('summary').hidden = false; }
+function showSummary(txt, err) { $('sumText').textContent = txt; $('summary').classList.toggle('err', !!err); $('summary').hidden = false; }
 $('sumX').onclick = () => $('summary').hidden = true;
 
 // ---- labeling panel (shared by the 3 views) ----
 // ctx: { t, bron, cur: {genre, niveau} (folder now; Inbox: the suggestion), sug: {genre, niveau}, big: genre code with big energy buttons, dupe, onDone(mark|null), skip(),
 //        extra: fields stored on the mark (Unsure: src, queue, model), noMark: answer goes to onDone({genre, niveau}) only, no mark, nothing moves (retest) }
 let L = null, drill = null;
-function openLabeler(host, ctx) { L = ctx; drill = null; host.append($('labeler')); $('labeler').hidden = false; renderLabeler(); }
-function closeLabeler() { L = null; $('labeler').hidden = true; }
+function openLabeler(host, ctx) { L = ctx; drill = null; host.append($('labeler')); $('labeler').hidden = false; renderLabeler(); renderKeys(); }
+function closeLabeler() { L = null; $('labeler').hidden = true; renderKeys(); }
+// footer: only the keys that work right now (data-in = labeler / compare / none)
+function renderKeys() { const m = cs?.pair ? 'compare' : L ? 'labeler' : 'none'; for (const s of $('keys').querySelectorAll('[data-in]')) s.hidden = !s.dataset.in.split(' ').includes(m); }
 const topOf = c => G[c]?.pad.split('/')[0];
 function renderLabeler() {
   if (!L) return;
@@ -502,7 +524,7 @@ function renderLabeler() {
   const tops = [...new Set(Object.keys(G).map(topOf))].sort(sortKey);
   for (const top of [...tops, 'X', 'DEL']) {
     const codes = Object.keys(G).filter(c => topOf(c) === top).sort(sortKey);
-    const b = el('button', { textContent: top === 'X' ? 'X  decide later' : top === 'DEL' ? 'DEL  verwijderen' : top });
+    const b = el('button', { textContent: top === 'X' ? 'X  decide later' : top === 'DEL' ? 'DEL  delete' : top });
     b.className = 'tile' + (top === topOf(L.cur?.genre) ? ' now' : '') + (top === topOf(L.sug?.genre) ? ' model' : '') +
       (m && (top === topOf(m.genre) || top === m.genre) ? ' ans' : '') + (top === 'DEL' && L.dupe ? ' dupsug' : '');
     b.style.setProperty('--fam', { X: 'var(--warn)', DEL: 'var(--bad)' }[top] || famCol(codes[0]));
@@ -598,9 +620,9 @@ function makeMap(c, o) {
     tip.hidden = !hover;
     if (hover) { tip.textContent = hover.text; tip.style.left = Math.min(hover.sx + 12, c.clientWidth - tip.offsetWidth - 4) + 'px'; tip.style.top = hover.sy + 12 + 'px'; }
   }
-  function near(sx, sy) {  // closest track within 8 px
+  function near(sx, sy) {  // closest visible (not dimmed) track within 8 px
     let best = null, bd = (8 * devicePixelRatio) ** 2;
-    for (const t of o.pts()) { const [x, y] = scr(t.x, t.y), dd = (x - sx) ** 2 + (y - sy) ** 2; if (dd < bd) { bd = dd; best = t; } }
+    for (const t of o.pts()) { if (o.dim?.(t)) continue; const [x, y] = scr(t.x, t.y), dd = (x - sx) ** 2 + (y - sy) ** 2; if (dd < bd) { bd = dd; best = t; } }
     return best;
   }
   c.onwheel = e => {
@@ -659,7 +681,8 @@ function renderView() {
   closeLabeler();
   ({ explorer: renderExplorer, trainer: renderTrainer, inbox: renderInbox })[view]();
 }
-const needLib = (box, body) => { box.hidden = !!lib; box.textContent = libErr + ' Ask your Claude session to write the app data ("maak de app-data").'; body.hidden = !lib; return !!lib; };
+const NOROOT = 'Pick your library root (top right): the folder that holds _app/.';
+const needLib = (box, body) => { box.hidden = !!lib; box.textContent = !root ? NOROOT : libErr + ' Ask your Claude session to write the app data ("maak de app-data").'; body.hidden = !lib; return !!lib; };
 
 // ======== EXPLORER ========
 const ex = { sel: null, sort: 'naam', dir: 1, genres: new Set(), lvl: '', bmin: 0, bmax: 999, q: '', energy: false, own: false };
@@ -687,13 +710,18 @@ function exInitFilters() {
 }
 $('fq').oninput = e => { ex.q = e.target.value.trim().toLowerCase(); renderExplorer(); };
 $('flvl').onchange = e => { ex.lvl = e.target.value; renderExplorer(); };
-for (const id of ['fbmin', 'fbmax']) $(id).oninput = () => { $('fbmin').dataset.set = 1; ex.bmin = +$('fbmin').value; ex.bmax = +$('fbmax').value; renderExplorer(); };
-$('fenergy').onchange = e => { ex.energy = e.target.checked; exMap.draw(); };
+for (const id of ['fbmin', 'fbmax']) $(id).oninput = () => {
+  $('fbmin').dataset.set = 1;
+  if (+$('fbmin').value > +$('fbmax').value) $(id === 'fbmin' ? 'fbmax' : 'fbmin').value = $(id).value;  // the other slider moves along, never min > max
+  ex.bmin = +$('fbmin').value; ex.bmax = +$('fbmax').value; renderExplorer();
+};
+$('fenergy').onchange = e => { ex.energy = e.target.checked; $('eLeg').hidden = !ex.energy; exMap.draw(); };
 $('fown').onchange = e => { ex.own = e.target.checked; renderExplorer(); };
 document.querySelectorAll('#exList th[data-k]').forEach(th => th.onclick = () => { const k = th.dataset.k; ex.dir = ex.sort === k ? -ex.dir : 1; ex.sort = k; renderExplorer(); });
 function renderExplorer() {
   if (!needLib($('exEmpty'), $('exBody'))) return;
   $('fbpm').textContent = `${ex.bmin}–${ex.bmax}`;
+  document.querySelectorAll('#exList th[data-k]').forEach(th => th.className = th.dataset.k !== ex.sort ? '' : ex.dir > 0 ? 'asc' : 'desc');
   const k = ex.sort, vis = lib.tracks.filter(exVisible).sort((a, b) => ex.dir * (typeof a[k] === 'number' ? (a[k] || 0) - (b[k] || 0) : sortKey(a[k] || '', b[k] || '')));
   const tb = $('exList').tBodies[0]; tb.innerHTML = '';
   for (const t of vis.slice(0, 500)) {  // shortcut: list shows the first 500 visible, filter or sort to see the rest; virtual scrolling if that annoys
@@ -723,6 +751,7 @@ function crateAdd(t) { (crates[crate] ||= []).includes(t.pad) ? status('Already 
 const crateTracks = () => (crates[crate] || []).map(p => byPad.get(p) || { pad: p, naam: split(p)[1], duur: 0 });
 function renderCrate() {
   $('crSel').innerHTML = ''; for (const n of Object.keys(crates)) $('crSel').append(el('option', { value: n, textContent: n, selected: n === crate }));
+  $('crName').value = crate;
   const ul = $('crList'); ul.innerHTML = '';
   crateTracks().forEach((t, k) => {
     const li = el('li', { draggable: true, title: t.pad + ' (drag to reorder)' }, el('span', { textContent: k + 1 + '.' }), el('b', { textContent: t.naam, onclick: () => byPad.get(t.pad) && exSelect(t) }),
@@ -734,8 +763,15 @@ function renderCrate() {
   const ts = crateTracks(); $('crTotal').textContent = `${ts.length} tracks · ${fmt(ts.reduce((s, t) => s + (t.duur || 0) * 60, 0))} total`;
 }
 $('crSel').onchange = e => { crate = e.target.value; saveCrates(); };
-$('crNew').onclick = () => { let n = 'Set ' + (Object.keys(crates).length + 1); while (crates[n]) n += '+'; crates[n] = []; crate = n; saveCrates(); };
-$('crDel').onclick = () => { if (Object.keys(crates).length < 2) return status('Keep at least one crate.'); delete crates[crate]; crate = Object.keys(crates)[0]; saveCrates(); };
+$('crNew').onclick = () => { let k = Object.keys(crates).length + 1; while (crates['Set ' + k]) k++; crate = 'Set ' + k; crates[crate] = []; saveCrates(); };
+$('crName').onchange = e => {
+  const n = e.target.value.trim();
+  if (!n || n === crate) return renderCrate();
+  if (crates[n]) { status(`A crate "${n}" already exists.`); return renderCrate(); }
+  crates = Object.fromEntries(Object.entries(crates).map(([k, v]) => [k === crate ? n : k, v])); crate = n; saveCrates();  // keeps the order
+};
+arm($('crDel'), () => Object.keys(crates).length < 2 ? (status('Keep at least one crate.'), null) : `Click again: delete ${crate}`,
+  () => { delete crates[crate]; crate = Object.keys(crates)[0]; saveCrates(); });
 async function saveFile(name, text, type) {
   const blob = new Blob([text], { type });
   if (window.showSaveFilePicker) {
@@ -772,7 +808,7 @@ function buildRound(tracks, code, niveaus, taken, size = { doubt: 20, other: 10,
 const margin = ps => ps?.length > 1 ? ps[0][1] - ps[1][1] : null;  // ps sorted high -> low
 const nGenres = t => new Set(t.conflict.map(c => c.genre)).size;
 const fileKey = p => split(p)[1].toLowerCase(), pct = p => Math.round(p * 100) + '%';
-// Queues, least sure first. done: file names already answered in the tile; marked(pad): waiting for "Verplaats".
+// Queues, least sure first. done: file names already answered in the tile; marked(pad): waiting for "Move".
 function unsureQueues(tracks, done = new Set(), marked = () => false) {
   const own = {}; for (const t of tracks) if (t.eigen && t.niveau) own[t.genre] = (own[t.genre] || 0) + 1;
   const free = t => !marked(t.pad) && !done.has(fileKey(t.pad)), pool = tracks.filter(t => !t.eigen && free(t));
@@ -831,9 +867,9 @@ function renderUnsure() {
   $('trCards').hidden = true; const box = $('unPanel'), u = tr.unsure, q = unQueues(), qf = unFilter(q, u.genres);
   box.hidden = false; box.innerHTML = '';
   box.append(el('div', { className: 'roundhead' }, el('button', { textContent: '← genres', onclick: () => { tr.unsure = null; renderTrainer(); } }), el('b', { textContent: 'Unsure: the tracks the model is least sure about' })),
-    el('div', { className: 'chips' }, ...[['mix', 'Mix (genre + energy)'], ['conflict', `Conflicts ${q.conflicts.length}`], ['genre', `Genre ${qf.genre.length}`], ['energy', `Energy ${qf.energy.length}`]]
+    el('div', { className: 'chips' }, el('span', { className: 'hint', textContent: 'mode:' }), ...[['mix', 'Mix (genre + energy)'], ['conflict', `Conflicts ${q.conflicts.length}`], ['genre', `Genre ${qf.genre.length}`], ['energy', `Energy ${qf.energy.length}`]]
       .map(([m, l]) => chip(l, u.mode === m, () => { u.mode = m; renderUnsure(); }))),
-    el('div', { className: 'chips' }, ...Object.keys(G).sort(sortKey).map(c => chip(c, u.genres.has(c), () => { u.genres.has(c) ? u.genres.delete(c) : u.genres.add(c); renderUnsure(); }, famCol(c)))),
+    el('div', { className: 'chips' }, el('span', { className: 'hint', textContent: 'genre:' }), ...Object.keys(G).sort(sortKey).map(c => chip(c, u.genres.has(c), () => { u.genres.has(c) ? u.genres.delete(c) : u.genres.add(c); renderUnsure(); }, famCol(c)))),
     el('div', { className: 'filters' }, el('button', { textContent: 'Start 25 cards', onclick: unStart }), el('button', { textContent: 'Consistency check', onclick: retestStart }),
       `${q.pinned.length} pinned open case${q.pinned.length === 1 ? '' : 's'} · genre chips filter Genre and Energy`),
     el('p', { className: 'hint', textContent: lib.tracks.some(t => t.oof_genre) ? `Model scores from ${(lib.gemaakt || '?').replace('T', ' ').slice(0, 16)}, out-of-fold. Your answers count at once; "maak de app-data" retrains the model.`
@@ -1034,10 +1070,11 @@ function cmpRender(reveal) {
     el('button', { textContent: '▶ ' + k, onclick: () => cmpPlay(k, true) }));
   box.append(el('div', { className: 'roundhead' }, el('button', { textContent: '← stop', onclick: () => { clearTimeout(cs.reveal); cs = null; renderTrainer(); } }),
       el('b', { textContent: 'Compare · ' + G[g].pad }), el('span', { className: 'big', textContent: `${cs.k + 1} / ${cs.types.length}` })),
-    el('h2', { textContent: g === '04' ? 'Which has more percussion?' : 'Which has more energy?' }),
+    el('div', { className: 'ask', textContent: g === '04' ? 'Which has more percussion?' : 'Which has more energy?' }),
     el('div', { className: 'cmpgrid' }, side(p.a, 'A'), side(p.b, 'B')),
     el('div', { className: 'filters' }, ...[['← A', 'A'], ['↓ about the same', 'same'], ['B →', 'B'], ['S skip', 'skip']].map(([l, r]) => el('button', { textContent: l, onclick: () => cmpAnswer(r) }))),
     el('p', { className: 'hint', textContent: '↑ flips A/B at the same spot after the drop · S = unsure or wrong genre · Backspace undoes the last answer · any key skips the reveal' }));
+  renderKeys();
 }
 function cmpSummary() {
   const box = $('cmpRound'), n = cs.hist.length; box.hidden = false; box.innerHTML = '';
@@ -1082,13 +1119,13 @@ function cmpRanking(box, rows) {
 }
 // tracks whose score level differs from their folder level (scores and cut points from the last maak)
 const applyCandidates = g => lib.tracks.filter(t => t.genre === g && t.escore && t.niveau).map(t => ({ t, to: levelOf(t.escore[0], lib.grenzen[g].grenzen, g) })).filter(x => x.to !== x.t.niveau);
-function applyLevelMarks(items) {  // marks only: moves happen with "Verplaats", logged and undoable like every other mark
+function applyLevelMarks(items) {  // marks only: moves happen with "Move", logged and undoable like every other mark
   for (const { t, to } of items) marks[t.pad] = { genre: t.genre, niveau: to, bron: 'apply-levels', m: false, was: { genre: t.genre, niveau: t.niveau }, naam: '' };
   saveMarks();
 }
 function cmpApplyView(box) {
   const gr = lib.grenzen || {};
-  box.append(el('p', { className: 'hint', textContent: 'Scores and cut points from the last "maak de app-data". Nothing moves until you press Verplaats.' }));
+  box.append(el('p', { className: 'hint', textContent: 'Scores and cut points from the last "maak de app-data". Nothing moves until you press Move.' }));
   for (const g of cmpGenres()) {
     const x = gr[g];
     if (!x?.actief) { box.append(el('div', { textContent: `${G[g].pad}: old model (${x?.n_vergelijkingen || 0}/100 comparisons, ${x?.n_tracks_3plus || 0}/40 tracks with 3+)` })); continue; }
@@ -1099,7 +1136,7 @@ function cmpApplyView(box) {
     box.append(el('h3', { textContent: `${G[g].pad}: cut points ${x.grenzen.map(c => c.toFixed(2)).join(' / ')} · ${items.length} would change level` }), hist,
       el('table', { className: 'list' }, ...items.map((it, k) => el('tr', {}, el('td', {}, checks[k]), el('td', { className: 'n', textContent: it.t.naam + (it.t.eigen ? ' (my label)' : '') }),
         el('td', { textContent: `${lvName(g, it.t.niveau)} → ${lvName(g, it.to)}` }), el('td', { textContent: it.t.escore[0].toFixed(2) + ' ' + it.t.escore[3] })))),
-      el('button', { textContent: 'Mark selected', onclick: () => { const s = checks.filter(c => c.checked).map(c => c.it); applyLevelMarks(s); status(`${s.length} marked: press Verplaats to move them.`); } }));
+      el('button', { textContent: 'Mark selected', onclick: () => { const s = checks.filter(c => c.checked).map(c => c.it); applyLevelMarks(s); status(`${s.length} marked: press Move to move them.`); } }));
   }
 }
 
@@ -1112,6 +1149,7 @@ $('trBack').onclick = () => { tr.round = null; renderTrainer(); };
 function renderTrainer() {
   const ok = needLib($('trEmpty'), $('trCards'));
   $('trRound').hidden = $('trSum').hidden = $('unPanel').hidden = $('cmpPanel').hidden = $('cmpRound').hidden = true;
+  renderKeys();
   if (!ok) return;
   if (cs) return cmpShow();
   if (tr.round) return tr.k < tr.round.length ? trShow() : trSummary();
@@ -1174,7 +1212,7 @@ function trSummary() {
   }
   box.append(el('div', { className: 'name', textContent: `Round ${done} done` }),
     el('p', { textContent: `${n(r => r.m && r.m.genre === r.m.was.genre && r.m.niveau === r.m.was.niveau)} kept · ${n(r => r.m && r.m.genre === r.m.was.genre && r.m.niveau !== r.m.was.niveau)} moved level · ${n(r => r.m && r.m.genre !== r.m.was.genre)} moved genre · ${tr.round.length - n(r => r.m)} skipped / X` }),
-    el('p', { className: 'hint', textContent: 'Nothing has moved yet: press "Verplaats" in the orange bar to apply the marks.' }), back);
+    el('p', { className: 'hint', textContent: 'Nothing has moved yet: press "Move" in the orange bar to apply the marks.' }), back);
 }
 
 // ======== INBOX ========
@@ -1188,7 +1226,7 @@ const sugOf = t => ({ genre: t.voorstel?.genre || '', niveau: t.voorstel?.niveau
 function renderInbox() {
   const box = $('ibEmpty'), list = ibSorted();
   box.hidden = !!list.length; $('ibBody').hidden = !list.length;
-  box.textContent = !inbox ? inboxErr + ' Your Claude session writes it after analysing 00 Inbox.' : 'The inbox is empty. 🎉';
+  box.textContent = !root ? NOROOT : !inbox ? inboxErr + ' Your Claude session writes it after analysing 00 Inbox.' : 'The inbox is empty. 🎉';
   if (!list.length) return;
   if (ib.sel) ib.sel = byPad.get(ib.sel.pad) || null;
   ib.sel ||= list.find(t => !marks[t.pad]) || list[0];
@@ -1366,6 +1404,8 @@ function skim() {  // 8 s at 20, 40, 60 and 80% of the track
 
 // ---- keyboard ----
 const eGenre = () => drill?.genre || L.big || L.cur?.genre;  // 1/2/3 apply to the open genre, else the round's, else the current one
+// a group drill (e.g. 01) is open: 1/2/3 would hit the folder's genre, not the group, so ask for the genre first
+const lvKey = n => drill && !drill.genre ? status(`Pick a genre in ${drill.title} first.`) : decide(eGenre(), n);
 addEventListener('keydown', e => {
   if (e.key === 'F5' && !e.ctrlKey) { e.preventDefault(); return load(); }  // Ctrl+F5 still reloads the page
   if (/INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -1374,14 +1414,14 @@ addEventListener('keydown', e => {
   const ck = view === 'trainer' && cs?.pair && { ArrowLeft: () => cmpAnswer('A'), ArrowRight: () => cmpAnswer('B'), ArrowDown: () => cmpAnswer('same'), s: () => cmpAnswer('skip'), ArrowUp: cmpFlip, Backspace: cmpUndo }[k];
   if (ck) { e.preventDefault(); return ck(); }
   const act = {
-    r: load, '?': () => $('keys').hidden = !$('keys').hidden,
+    r: load, '?': () => localStorage[LS + 'keys'] = $('keys').hidden = !$('keys').hidden,
     ' ': () => audio.src && (audio.paused ? audio.play() : audio.pause()),
     ArrowLeft: () => seek(audio.currentTime - 10), ArrowRight: () => seek(audio.currentTime + 10),
     ArrowUp: () => seek(audio.currentTime + audio.duration / 4), ArrowDown: () => seek(audio.currentTime - audio.duration / 4),
     k: skim, Backspace: trPrev,
     ...(L && {
       Enter: () => decide(L.cur?.genre, L.cur?.niveau), m: () => decide(L.sug?.genre, L.sug?.niveau, true),
-      1: () => decide(eGenre(), '1'), 2: () => decide(eGenre(), '2'), 3: () => decide(eGenre(), '3'),
+      1: () => lvKey('1'), 2: () => lvKey('2'), 3: () => lvKey('3'),
       x: () => decide('X', ''), v: () => decide('DEL', ''), Delete: () => decide('DEL', ''),
       g: openSearch, '/': openSearch, Escape: () => { drill = null; renderLabeler(); }, s: () => L.skip?.(),
     }),
@@ -1391,6 +1431,7 @@ addEventListener('keydown', e => {
 
 // ---- start: reopen the remembered root, silently if Chrome still has permission, else via one click ----
 (async () => {
+  $('keys').hidden = localStorage[LS + 'keys'] === 'true';
   if (TEST) return selftest();
   renderView();
   const h = await recall('root');
@@ -1474,7 +1515,7 @@ async function selftest() {
     ok(raw.length === 3 && raw[2].result === 'undo' && left.length === 1 && left[0].source === 'uncertain' && cs.pair.src === 'retest', tag + 'compare undo ' + JSON.stringify(raw));
     ok(await has(ca.pad) && await has(cb.pad) && parseCSV(await readText(LOGF)).length === logN && JSON.stringify(marks) === marksBefore, tag + 'compare moves nothing');
     cs = null;
-    // Apply levels: only marks; the file stays until "Verplaats"
+    // Apply levels: only marks; the file stays until "Move"
     lib.grenzen = { '03': { actief: true, grenzen: [0, 1] } }; ca.escore = [2, null, 0, 'regressie']; cb.escore = [-1, .5, 3, 'vergelijkingen'];
     const cand = applyCandidates('03'); applyLevelMarks(cand);
     ok(cand.length === 1 && cand[0].t === ca && marks[ca.pad]?.niveau === '3' && marks[ca.pad].bron === 'apply-levels' && await has(ca.pad) && parseCSV(await readText(LOGF)).length === logN, tag + 'apply levels marks only');
