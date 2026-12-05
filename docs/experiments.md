@@ -1,6 +1,6 @@
 # Experiment log
 
-Short notes on what I tried, in order. Details and tables are in [results](results.md).
+Short notes on what I tried, in order. Details and tables are in the [README](../README.md).
 
 ## 4 December 2026
 
@@ -43,3 +43,12 @@ Short notes on what I tried, in order. Details and tables are in [results](resul
   loud); only the kick drops out. Next attempt: detect breaks via kick / low-frequency energy.
 - **V = verwijderen.** Junk and wrong downloads are set aside in `_Verwijderen (mag weg)`,
   never deleted, and can be undone.
+
+## 5 December 2026
+
+- **Energy features retested with 484 labels (negative result).** Same options as above plus
+  the 18 features, now under the model check rules (song-grouped 5-fold CV, 5 repeats, exact
+  level, paired per fold against the current model). Current 63.9%, baseline 54.0%; best option
+  fingerprint + drop fingerprint 64.5%, ahead in only 11 of 25 folds. Training the features on my
+  own labels only (to rule out formula leakage) changed nothing. Not adopted; test set not used.
+  Table in the README, script `sorter/portfolio/energy_study.py`.

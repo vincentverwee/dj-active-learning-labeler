@@ -61,7 +61,8 @@ Details: [docs/how-it-works.md](docs/how-it-works.md).
 ## Results
 
 **Genre accuracy: 72.8%**, 5-fold cross-validation, 1,676 tracks. DJ sets are left out,
-because that folder is sorted by length, not by sound.
+because that folder is sorted by length, not by sound. With folds grouped by song (no remix of
+a song in both training and test) it is 71%; see the [model check](#model-check-overfitting-learning-curve-settings).
 
 ![Genre confusion matrix](docs/img/confusion-matrix.png)
 
@@ -80,7 +81,7 @@ Known confusions: Acid → Techno 47%, D&B → Downtempo 31%, UK Garage ↔ Bass
 and Remixes 31% (party folders = crowd moment, not one sound). Leftfield has only 22 tracks,
 too few to judge.
 
-All tables: [docs/results.md](docs/results.md). What I tried, in order:
+What I tried, in order:
 [docs/experiments.md](docs/experiments.md).
 
 ### Reading the map
@@ -155,8 +156,9 @@ my own energy labels from genre rounds, leave-one-out per genre:
 
 All within noise, so not adopted. The surprise: the structure measure said eurodance has
 *more* breaks than trance (24% vs 11% of the track), the opposite of what you hear. It used
-loudness, but a trance breakdown isn't quieter; only the kick drops out. Next attempt: detect
-breaks via the kick. Details: [docs/experiments.md](docs/experiments.md).
+loudness, but a trance breakdown isn't quieter; only the kick drops out. Retested with 484
+labels in [Energy features](#energy-features-retested-with-484-labels); detecting breaks via the
+kick is still open. Details: [docs/experiments.md](docs/experiments.md).
 
 ## Workflow now: the app
 
@@ -179,7 +181,7 @@ The app has three views:
 Decisions are marks until I press **Verplaats**. **Undo last batch** puts a batch back. The
 app never erases audio: DEL moves a file to `_Verwijderen (mag weg)`.
 
-Earlier genre rounds (copies in `_Luisteren`, answers processed by the sorter): 
+Earlier genre rounds (copies in `_Luisteren`, answers processed by the sorter):
 Techno, House, Trance, Feest, Meezingers and Remixes, 40 tracks each: about 240
 own labels in total.
 
@@ -231,7 +233,8 @@ each orders the random pairs the way I did.
 | Score-based levels | no comparisons yet | no comparisons yet |
 
 Exact match is the metric that counts. Always guessing the most common level already gets 95%
-within one level (see the model check below), so that column can't separate good from bad.
+within one level (see the model check below): most genres have only 2-3 levels, so a miss can
+hardly be more than one level off, and that column can't separate good from bad.
 
 ## Model check: overfitting, learning curve, settings
 
@@ -271,10 +274,6 @@ the model trains it, but scored only on my own labels (484 tracks).
   one decided-in-advance test, not tuning; no other setting has touched the test set
   (`sorter/portfolio/testset_energy.py`). PCA 8's cross-validation edge didn't hold up: picking
   the best of 28 is optimistic.
-- **Exact match is the metric that counts.** "Within one level" tells you nothing here:
-  always guessing the most common level already gets 95%, because most genres have only 2-3
-  levels and a miss can hardly be more than one level off.
-
 | Energy on the test set (60 tracks) | Exact level | Within one level (uninformative) |
 | --- | --- | --- |
 | Current model (PCA 32) | 36/60 (60%) | 56/60 (93%) |
@@ -284,6 +283,46 @@ the model trains it, but scored only on my own labels (484 tracks).
 - **Same song leak:** small (+0.7% genre, +1.4% energy), because only 88 songs have more than one
   version. The title-based key also joins a few different songs that share a title, which makes
   the grouped score a little stricter, not kinder.
+
+## Energy features: retested with 484 labels
+
+The earlier feature tests were small (69 and 231 own labels) and set up differently from the
+live model. With 484 own energy labels I reran them under the model check rules: scored only on
+my own labels, 5-fold cross-validation grouped by song, 5 repeats, exact level only. Every option
+is compared with the current model on the same rows and the same folds, and only counts as
+better if it is ahead on average **and** in at least 20 of the 25 folds
+(`sorter/portfolio/energy_study.py`, about 3 minutes in WSL).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/model-check/energy-study-dark.png"><img alt="Exact energy accuracy per feature option vs the current model" src="docs/img/model-check/energy-study-light.png" width="860"></picture>
+
+| Option | Exact level | vs current, same folds | Folds ahead |
+|---|---|---|---|
+| Always the most common level | 54.0% | | |
+| **Current model** (fingerprint, PCA 32) | **63.9%** | | |
+| 18 measured features alone | 62.2% | −1.7 pts | 9/25 |
+| … trained on my labels only | 62.3% | −1.8 pts | 9/25 |
+| Fingerprint + 18 features | 63.9% | 0.0 pts | 5/25 |
+| … trained on my labels only | 64.2% | +0.2 pts | 12/25 |
+| Fingerprint + drop fingerprint | 64.5% | +0.5 pts | 11/25 |
+| Fingerprint + structure | 64.1% | 0.0 pts | 4/25 |
+
+**Conclusions.**
+- **Nothing beats the current model,** so nothing was adopted.
+- **The 18 features now beat the baseline** (62% vs 54%; with 69 labels they didn't), but they
+  stay below the fingerprint: they measure part of what it already hears.
+- **Formula leakage checked.** The old energy folders came from a formula on these same features,
+  so I also trained them on my own labels only. No change (62.2% vs 62.3%). Training the plain
+  fingerprint model on my labels only gives the same +0.2 as adding the features to it.
+- **Drop fingerprint:** helps in some genres and hurts in others (Feest 62% vs 56%, UK Garage 84%
+  vs 77%, House 53% vs 60%). That's noise, not a pattern.
+- **Caveat:** the added features share the current model's strong regularisation (C 0.003, fixed
+  beforehand). For the 18 features and structure most folds came out tied: they hardly change a
+  prediction. A looser setting might use them more, but choosing it after seeing these results
+  would be tuning on the same folds.
+- **Test set: not used.** The rule was fixed before any result: only the best option (drop
+  fingerprint, 64.5%) gets one look at the 60 test-set tracks, testset look #2
+  (`energy_study.py final`, which refuses to run twice). It hasn't been run yet, because
+  kick-based break detection may join the options first.
 
 ## Spotify sync
 
@@ -400,7 +439,7 @@ built with AI coding assistants (Claude Code / Claude).
 |---|---|
 | `app/index.html` | The labeling app: one file, no install |
 | `sorter/` | Snapshot of the live sorter scripts (`sorteer.py` and helpers; `sorteer-oud.py` is the first version) |
-| `sorter/portfolio/` | Scripts that make the figures and the energy test |
+| `sorter/portfolio/` | Figures, the model check, the energy tests and the energy feature study |
 | `spotify/` | Spotify sync: library folders as private playlists |
 | `docs/` | How it works, results, experiment log, figures |
 | `examples/` | Made-up `bibliotheek.json` and `inbox.json` (the app's input) |
@@ -453,10 +492,10 @@ folder next to the script:
 | `python sorteer.py mappen` | show the genre codes read from disk |
 | `python sorteer.py leer` | fingerprint the library (repeat until KLAAR) |
 | `python sorteer.py analyse` | fingerprint and judge the inbox (repeat until KLAAR) |
-| `python sorteer.py verplaats keuzes.csv [--proef]` | move tracks; `--proef` only shows what would happen |
-| `python sorteer.py ronde <genre> [n]` | genre round: ~n copies of one genre to `_Luisteren` |
-| `python sorteer.py kaart` | write `_Luisteren/_kaart.json` for the app's map panel |
-| `python sorteer.py luister [--proef]` | process the app's answers |
 | `python sorteer.py runs` / `undo [run-id]` | list runs / put a run back |
+| `python appdata.py maak [keuzes.csv]` | write the app data (`_app/bibliotheek.json`, `_app/inbox.json`) |
+
+Older commands from before the app (`verplaats`, `ronde`, `kaart`, `luister`) still exist, but
+the app now does the moving and labeling.
 
 The scripts and their comments are in Dutch.

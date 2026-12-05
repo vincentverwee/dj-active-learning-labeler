@@ -28,7 +28,7 @@ tracks of that genre that have energy subfolders.
 - My own labels (tracks where I chose the energy in the app) count **5 times** as heavily.
 - From **20 own labels** in a genre, energy for that genre learns **only** from my labels.
   Most energy folders were first filled by an old BPM/loudness formula, so the folder labels
-  are noisy (see [results](results.md#energy-levels-and-label-leakage)).
+  are noisy (see [the README](../README.md#story-energy-levels-and-label-leakage)).
 
 ## Decision rule for a new track
 
