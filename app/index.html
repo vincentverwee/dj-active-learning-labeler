@@ -53,7 +53,16 @@
   input:hover, select:hover { border-color: rgba(255,255,255,.18); }
   input::placeholder { color: var(--mute); }
   input[type=range], input[type=checkbox] { padding: 0; vertical-align: middle; accent-color: var(--acc); }
-  input[type=range] { width: 88px; }
+  /* BPM: two stacked range inputs read as one slider; only the thumbs take the pointer */
+  .brange { position: relative; display: inline-block; width: 160px; height: 20px; vertical-align: middle; --a: 0%; --b: 100%;
+    background: linear-gradient(90deg, transparent var(--a), var(--acc) var(--a), var(--acc) var(--b), transparent var(--b)) center / 100% 4px no-repeat,
+                linear-gradient(var(--line2), var(--line2)) center / 100% 4px no-repeat; border-radius: 2px; }
+  .brange input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: none; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+  .brange input::-webkit-slider-runnable-track { background: none; }
+  .brange input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 14px; height: 14px; border-radius: 50%; background: var(--fg); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line2); cursor: grab; }
+  .brange input::-moz-range-thumb { pointer-events: auto; width: 10px; height: 10px; border-radius: 50%; background: var(--fg); border: 2px solid var(--bg); cursor: grab; }
+  .brange input:focus-visible { outline: none; }
+  .brange input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--acc); }
   .filters { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; font-size: 13px; color: var(--dim); }
   .filters label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
   #fbpm { font-family: var(--mono); font-size: 12px; color: var(--fg); }
@@ -183,7 +192,7 @@
       <div class="filters">
         <input id="fq" placeholder="Search" size="16">
         <select id="flvl"><option value="">All levels</option><option value="1">1 low</option><option value="2">2 mid</option><option value="3">3 peak</option></select>
-        BPM <input type="range" id="fbmin"> <input type="range" id="fbmax"> <span id="fbpm"></span>
+        BPM <span class="brange" id="fbrange"><input type="range" id="fbmin" aria-label="BPM from"><input type="range" id="fbmax" aria-label="BPM to"></span> <span id="fbpm"></span>
         <label><input type="checkbox" id="fenergy"> colour by energy</label>
         <label><input type="checkbox" id="fown"> only my own labels</label>
       </div>
@@ -760,6 +769,7 @@ document.querySelectorAll('#exList th[data-k]').forEach(th => th.onclick = () =>
 function renderExplorer() {
   if (!needLib($('exEmpty'), $('exBody'))) return;
   $('fbpm').textContent = `${ex.bmin}–${ex.bmax}`;
+  { const lo = +$('fbmin').min, span = (+$('fbmin').max - lo) || 1, r = $('fbrange').style; r.setProperty('--a', (ex.bmin - lo) / span * 100 + '%'); r.setProperty('--b', (ex.bmax - lo) / span * 100 + '%'); $('fbmin').style.zIndex = ex.bmin - lo > span / 2 ? 1 : ''; }  // both thumbs at the top end: min must stay grabbable
   document.querySelectorAll('#exList th[data-k]').forEach(th => th.className = th.dataset.k !== ex.sort ? '' : ex.dir > 0 ? 'asc' : 'desc');
   const k = ex.sort, vis = lib.tracks.filter(exVisible).sort((a, b) => ex.dir * (typeof a[k] === 'number' ? (a[k] || 0) - (b[k] || 0) : sortKey(a[k] || '', b[k] || '')));
   const tb = $('exList').tBodies[0]; tb.innerHTML = '';
