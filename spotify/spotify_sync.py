@@ -4,7 +4,7 @@ Dry run by default (prints what would change); --apply writes to Spotify.
   python spotify/spotify_sync.py [--apply] [--prune] [--only 03] [--max-searches 300] [--force]
                                  [--lib path\\bibliotheek.json]
 Searches at most --max-searches tracks per run, 1 call/s; a long 429 block stops the run and
-is remembered in pauze.json.
+is remembered in pauze.json. One playlist per genre, synced every run.
 """
 import argparse, csv, difflib, json, os, random, re, sys, time, unicodedata
 
@@ -19,14 +19,13 @@ BLOCK_GUESS = 3600  # seconds to stay away when Spotify gives no usable Retry-Af
 MAX_SEARCHES = 300  # tracks searched per run (--max-searches); the next run continues
 LIB = r'C:\Users\vince\Music\USB\_app\bibliotheek.json'
 PREFIX = 'DJ · '
-ALLES = PREFIX + '00 Alles'
 SKIP_DIRS = ('11 Sets & Mixes', '00 Inbox')
 DESC = 'Synced from my DJ library - do not edit by hand'
 REDIRECT = 'http://127.0.0.1:8888/callback'
 SCOPE = 'playlist-modify-private playlist-read-private'
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-MIX_WORDS = re.compile(r'\b(mix|remix|edit|dub|rework|version|vip|bootleg|refix|rmx|extended)\b', re.I)
+MIX_WORDS = re.compile(r'\b(mix|remix|edit|dub|rework|version|vip|bootleg|refix|rmx|extended|flip|mashup)\b', re.I)
 BRACKETS = re.compile(r'[(\[][^)\]]*[)\]]')
 FEAT_TAIL = re.compile(r'\s+(feat\.?|ft\.?|featuring)\s.*$', re.I)
 ARTIST_SPLIT = re.compile(r'\s*(?:,|&|\bx\b|\bfeat\.|\bfeat\b|\bft\.|\bft\b|\bfeaturing\b|\bvs\.|\bvs\b|\band\b)\s*', re.I)
@@ -51,13 +50,17 @@ def split_title(t):
     if m and (MIX_WORDS.search(m.group(1)) or re.search(r'remaster|\b(19|20)\d\d\b', m.group(1), re.I)):
         mixes.append(m.group(1))  # Spotify's ' - Extended Mix', ' - 2011 Remaster'
         t = t[:m.start()]
+    m = re.search(r'\s+(extended( mix| version)?)\s*$', t, re.I)  # 'No Time Extended', no brackets
+    if m:
+        mixes.append(m.group(1))
+        t = t[:m.start()]
     mixes += [g for g in re.findall(r'[(\[]([^)\]]*)[)\]]', t) if MIX_WORDS.search(g)]
     base = FEAT_TAIL.sub('', BRACKETS.sub(' ', t))
     return ' '.join(base.split()), next((x.strip() for x in mixes if mixkey(x)), '')
 
 
 # Same recording as "no mix name": radio/single cuts, clean/explicit, remasters
-NEUTRAL = re.compile(r'^(original )?(radio (edit|mix|version)|single (version|edit)|original( mix| version)?'
+NEUTRAL = re.compile(r'^(original )?(radio (edit|mix|version)|(single|short|main) (version|edit|mix)|orig(inal)?( mix| version)?'
                      r'|clean|explicit|dirty|edit|((19|20)\d\d )?(digital )?remaster(ed)?( (19|20)\d\d)?( version)?)?$')
 
 
@@ -84,13 +87,14 @@ def parse_naam(naam, artiest='', titel=''):
         t, mix = split_title(naam)
         return [{'artist': None, 'title': t, 'mix': mix}]
     a, t = naam.split(' - ', 1)
+    t = re.sub(r'^.*\s-\s0\d(\s-\s|\s+)(?=\D)', '', t)  # 'Album - 03 - Title', 'Album - 01 Title' (not '- 2 Step')
     out = []
     pairs = ((a, t), (t, a))
     if BRACKETS.search(a) and not BRACKETS.search(t):
         pairs = pairs[::-1]  # 'Title (Mix) - Artist' is more likely: search that way first
     for artist, title in pairs:
         tt, mix = split_title(title)
-        out.append({'artist': artist, 'title': tt, 'mix': mix})
+        out.append({'artist': artist, 'title': tt, 'mix': mix or split_title(artist)[1]})  # 'Title - Artist (Mix)'
     return out
 
 
@@ -99,20 +103,23 @@ def score(p, dur_s, c):
     base, sp_mix = split_title(c['name'])
     ts = ratio(norm(p['title']), norm(base))
     m1, m2 = mixkey(p['mix']), mixkey(sp_mix)
-    ms = 1.0 if m1 == m2 else ratio(m1, m2)
+    # my extended/edit/remix vs Spotify's plain cut: accepted (right song), a hair below an exact version
+    ms = 1.0 if m1 == m2 else .9 if not m2 else ratio(m1, m2)
     diff = abs(dur_s - c['duration_ms'] / 1000)
     ds = 1.0 if diff <= DUR_GOOD else max(0.0, (DUR_BAD - diff) / (DUR_BAD - DUR_GOOD))
     if p['artist'] is None:
         s, a_s = (.35 * ts + .15 * ms + .15 * ds) / .65, 1.0
     else:
-        la, sa = artist_list(p['artist']), [norm(a['name']) for a in c['artists']]
+        la, sa = artist_list(p['artist']), [x for a in c['artists'] for x in artist_list(a['name'])]
         a_s = max([ratio(' '.join(la), ' '.join(sa))] + [ratio(x, y) for x in la for y in sa])
         s = .35 * a_s + .35 * ts + .15 * ms + .15 * ds
-    if a_s < .5 or ts < .5:
-        return min(s, UNSURE - .01)  # other artist or other song
-    if p['artist'] is None or a_s < .8 or ts < .8 or diff > DUR_BAD or ms < .8:
+    if a_s < .5 or ts < .5 or (m1 and m2 and ms < .8):
+        return min(s, UNSURE - .01)  # other artist, other song or another remix
+    if p['artist'] is None:  # only the title to go on: must be exact and the same length
+        return s if ts > .95 and ms >= .8 and diff <= DUR_GOOD else min(s, MATCH - .01)
+    if a_s < .8 or ts < .8 or ms < .8:
         return min(s, MATCH - .01)  # maybe right, but a human must confirm
-    return s
+    return max(s, MATCH)  # same artist, title and version: length alone doesn't reject it
 
 
 def best(parses, dur_s, cands):
@@ -146,7 +153,7 @@ def in_only(top, only):
 
 
 def playlist_name(pad):
-    return PREFIX + ' · '.join(pad.split('/')[:-1])
+    return PREFIX + pad.split('/')[0]  # one playlist per genre: sub-genres and energy levels together
 
 
 # ---------- io ----------
@@ -327,16 +334,16 @@ def put(sp, pid, uris):
 
 
 def sync_playlists(sp, a, tracks, status, f_pl, dry):
-    """Make the DJ playlists equal to the folders. Returns counts per outcome."""
+    """Make the DJ playlists equal to the genres. Returns counts per outcome."""
     # 3. desired playlists
     want = {}
     order = sorted(tracks, key=lambda t: (t.get('bpm') or 0, t['naam'].lower()))
     for t in order:
         st, uri = status(t['pad'])
         if st == 'matched':
-            for name in [playlist_name(t['pad'])] + ([] if a.only else [ALLES]):
-                if uri not in want.setdefault(name, []):
-                    want[name].append(uri)
+            name = playlist_name(t['pad'])
+            if uri not in want.setdefault(name, []):
+                want[name].append(uri)
 
     # 4. sync
     me = sp.me()['id']
@@ -347,7 +354,7 @@ def sync_playlists(sp, a, tracks, status, f_pl, dry):
         if n.startswith(PREFIX) and n not in known:  # adopt ours if playlists.json was lost
             known[n] = pid
     known_ids = set(known.values())
-    mine = lambda n: n == ALLES and not a.only or (n != ALLES and in_only(n[len(PREFIX):], a.only))
+    mine = lambda n: in_only(n[len(PREFIX):], a.only)
     gone = [n for n in known if mine(n) and n not in want]
     count = {'created': 0, 'updated': 0, 'unchanged': 0, 'empty': 0, 'pruned': 0, 'not ours': 0}
     for name in sorted(set(want) | set(gone)):
@@ -484,14 +491,12 @@ def main():
     write_csv(os.path.join(state, 'onzeker.csv'), ['pad', 'naam', 'candidate name', 'uri', 'score'],
               sorted(un, key=lambda r: -r[4]))
 
-    count = None
     if left:
-        print(f'{left} tracks still to search: run again later. Playlists are synced once every track is searched.')
-    else:
-        try:
-            count = sync_playlists(sp, a, tracks, status, f_pl, dry)
-        except Blocked as b:
-            stop(f_pause, b)
+        print(f'{left} tracks still to search: run again later. Their genres fill up then.')
+    try:
+        count = sync_playlists(sp, a, tracks, status, f_pl, dry)
+    except Blocked as b:
+        stop(f_pause, b)
 
     # 5. summary
     per = {}

@@ -18,14 +18,14 @@ class Matching(unittest.TestCase):
         self.assertGreaterEqual(s('Nova Kite - Paper Moon (Extended Mix)', 6.5,
                                   cand('Paper Moon - Extended Mix', ['Nova Kite'], 390)), MATCH)
 
-    def test_02_extended_vs_original_rejected(self):
-        self.assertLess(s('Nova Kite - Paper Moon (Extended Mix)', 6.5,
-                          cand('Paper Moon - Original Mix', ['Nova Kite'], 390)), MATCH)
+    def test_02_extended_vs_plain_accepted(self):  # Spotify has only the plain cut: right song
+        self.assertGreaterEqual(s('Nova Kite - Paper Moon (Extended Mix)', 6.5,
+                                  cand('Paper Moon - Original Mix', ['Nova Kite'], 210)), MATCH)
 
     def test_03_remix_must_be_same_remixer(self):
         naam = 'Foo Bar - Night Drive (Baz Remix)'
         self.assertGreaterEqual(s(naam, 5.0, cand('Night Drive - Baz Remix', ['Foo Bar', 'Baz'], 300)), MATCH)
-        self.assertLess(s(naam, 5.0, cand('Night Drive - Qux Remix', ['Foo Bar', 'Qux'], 300)), MATCH)
+        self.assertLess(s(naam, 5.0, cand('Night Drive - Qux Remix', ['Foo Bar', 'Qux'], 300)), UNSURE)
 
     def test_04_original_mix_equals_plain(self):
         self.assertGreaterEqual(s('Lumen Grey - Deep Water (Original Mix)', 7.0,
@@ -39,15 +39,21 @@ class Matching(unittest.TestCase):
         self.assertGreaterEqual(s('DJ Pebble feat. Moss - Glow (feat. Moss) (1999)', 4.0,
                                   cand('Glow (feat. Moss) - 2011 Remaster', ['DJ Pebble', 'Moss'], 240)), MATCH)
 
-    def test_07_no_artist_is_at_most_unsure(self):
-        v = s('01 Glowstick', 3.0, cand('Glowstick', ['Anyone'], 180))
+    def test_07_no_artist_needs_exact_title_and_length(self):
+        self.assertGreaterEqual(s('01 Glowstick', 3.0, cand('Glowstick', ['Anyone'], 180)), MATCH)
+        v = s('01 Glowstick', 3.0, cand('Glowstick', ['Anyone'], 210))
         self.assertTrue(UNSURE <= v < MATCH, v)
 
     def test_08_duration_10s_off_ok(self):
         self.assertGreaterEqual(s('Raster Kid - Cold Steel', 6.0, cand('Cold Steel', ['Raster Kid'], 370)), MATCH)
 
-    def test_09_duration_90s_off_bad(self):
-        self.assertLess(s('Raster Kid - Cold Steel', 6.0, cand('Cold Steel', ['Raster Kid'], 450)), MATCH)
+    def test_09_duration_alone_does_not_reject(self):
+        self.assertGreaterEqual(s('Raster Kid - Cold Steel', 6.0, cand('Cold Steel', ['Raster Kid'], 450)), MATCH)
+
+    def test_09b_exact_version_beats_plain_cut(self):
+        p = parse_naam('Nova Kite - Paper Moon (Extended Mix)')
+        ext, radio = cand('Paper Moon - Extended Mix', ['Nova Kite'], 390, 'e'), cand('Paper Moon', ['Nova Kite'], 200, 'r')
+        self.assertEqual(best(p, 390, [radio, ext])[1]['uri'], 'e')
 
     def test_10_other_artist_same_title_not_found(self):
         self.assertLess(s('Neon Fox - Afterglow', 4.0, cand('Afterglow', ['Mira Lane'], 240)), UNSURE)
@@ -77,6 +83,22 @@ class LooseMixAndTags(unittest.TestCase):
 
 
 class Helpers(unittest.TestCase):
+    def test_flip_mashup_and_track_numbers(self):
+        self.assertGreaterEqual(s('TEABOY - All The Things She Said (Teaboy Flip)', 3.0,
+                                  cand('All The Things She Said - Teaboy Flip', ['TEABOY'], 180)), MATCH)
+        self.assertEqual(parse_naam('Kesha - Die Young - 01 - Die Young')[0]['title'], 'Die Young')
+        self.assertEqual(parse_naam('Brick - Bloodsport - 01 Bloodsport')[0]['title'], 'Bloodsport')
+        self.assertEqual(parse_naam('A - Locked On - 2 Step Mix')[0]['title'], 'Locked On')
+        self.assertGreaterEqual(s("Fjaak - It's Time Again (Orig. Mix) (Clean)", 5.0,
+                                  cand("It's Time Again", ['FJAAK'], 300)), MATCH)
+
+    def test_artist_brackets_collabs_bare_extended(self):
+        self.assertGreaterEqual(s('UNNAMED (UNMD) - Crapal (Original Mix)', 5.0, cand('Crapal', ['UNNAMED (UNMD)'], 300)), MATCH)
+        self.assertGreaterEqual(s('Kyau, Albert - Chimera (Rospy Extended Remix)', 7.0,
+                                  cand('Chimera - Rospy Extended Remix', ['Kyau & Albert', 'Rospy'], 420)), MATCH)
+        self.assertEqual(parse_naam('A - No Time Extended')[0]['mix'], 'Extended')
+        self.assertGreaterEqual(s('Golden Dub - Odf (Extended Mix)', 6.0, cand('Golden Dub - Extended Mix', ['ODF'], 360)), MATCH)
+
     def test_parse(self):
         self.assertEqual(parse_naam('1-06 Killshot')[0], {'artist': None, 'title': 'Killshot', 'mix': ''})
         self.assertEqual(parse_naam('A - B (X Remix) [Clean]')[0], {'artist': 'A', 'title': 'B', 'mix': 'X Remix'})
@@ -92,11 +114,26 @@ class Helpers(unittest.TestCase):
         self.assertFalse(may_touch('id1', 'My summer', {'id1'}))       # renamed by hand
 
     def test_folders(self):
-        self.assertEqual(playlist_name('01 Feest & Populair/Meezingers/3 Piek/a.mp3'),
-                         'DJ · 01 Feest & Populair · Meezingers · 3 Piek')
+        self.assertEqual(playlist_name('01 Feest & Populair/Meezingers/3 Piek/a.mp3'), 'DJ · 01 Feest & Populair')
+        self.assertEqual(playlist_name('12 Reggae & Dub/a.mp3'), 'DJ · 12 Reggae & Dub')
         self.assertTrue(skipped('11 Sets & Mixes/a.mp3'))
         self.assertTrue(skipped('03 Techno/_old/a.mp3'))
         self.assertFalse(skipped('03 Techno/2 Driving/a.mp3'))
+
+
+class GenrePlaylists(unittest.TestCase):
+    def test_one_playlist_per_genre(self):
+        import argparse, io, contextlib, spotify_sync as S
+        sp = mock.Mock()
+        sp.me.return_value = {'id': 'me'}
+        sp.current_user_playlists.return_value = {'items': [], 'next': None}
+        tracks = [{'pad': p, 'naam': p, 'bpm': 120} for p in
+                  ('01 Feest & Populair/Feest/1 Opwarmen/a.mp3', '01 Feest & Populair/Meezingers/3 Piek/b.mp3', '12 Reggae & Dub/c.mp3')]
+        a = argparse.Namespace(only=None, prune=False)
+        f_pl = os.path.join(tempfile.mkdtemp(), 'playlists.json')
+        with contextlib.redirect_stdout(io.StringIO()):
+            c = S.sync_playlists(sp, a, tracks, lambda pad: ('matched', 'uri:' + pad), f_pl, True)
+        self.assertEqual(c['created'], 2)
 
 
 class RateLimits(unittest.TestCase):

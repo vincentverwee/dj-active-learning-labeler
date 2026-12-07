@@ -326,8 +326,9 @@ better if it is ahead on average **and** in at least 20 of the 25 folds
 
 ## Spotify sync
 
-`spotify/spotify_sync.py` mirrors every library folder as a private Spotify playlist
-(`DJ · 03 Techno · 2 Driving`, `DJ · 12 Reggae & Dub`, …, plus `DJ · 00 Alles`), ordered by BPM.
+`spotify/spotify_sync.py` mirrors every genre as one private Spotify playlist (`DJ · 01 Feest &
+Populair`, `DJ · 03 Techno`, …), ordered by BPM. Sub-folders and energy
+levels go together in their genre's playlist.
 It only reads `_app/bibliotheek.json`; it never touches the audio files. `11 Sets & Mixes`,
 `00 Inbox` and folders starting with `_` are skipped.
 
@@ -343,16 +344,20 @@ good, more than 60 s off is bad).
 | 0.60–0.85 | unsure: **not** added, listed in `onzeker.csv` |
 | < 0.60 | not found, listed in `niet_op_spotify.csv` |
 
-A name without " - " uses the artist and title from the file tags (`artiest`/`titel`). A few rules
-can push a score down to "unsure" whatever the total is:
+A name without " - " uses the artist and title from the file tags (`artiest`/`titel`). The rules
+on top of the score:
 
-- A real version must match on both sides: `Extended Mix`, `Club Mix`, `Dub`, any `X Remix` or
-  `X Edit`. Cuts of the same recording count as "no mix name": `Original Mix`, `Radio Edit`,
-  `Radio Mix`, `Single Version`, a bare `Edit`, `Clean`, `Explicit`, `(2011) Remaster(ed)`.
-- A track more than 60 s off is out.
-- A track with no artist in its name or its tags can never be matched automatically.
-Unsure tracks are left out on purpose: a wrong version in a playlist is worse than a missing one.
-A radio edit where I expect the extended mix ruins a set I'm preparing.
+- Same artist, title and version: matched, even if the length is off (my file may be a DJ edit
+  with a longer intro).
+- My file is an extended mix, edit or remix and Spotify only has the plain/radio cut: matched with
+  the plain cut (right song). If Spotify has my exact version, that one wins.
+- Spotify only has a *different* remix (my Gkat Remix, Spotify only the Tinlicker Remix): not found.
+  A different remix is a different track.
+- My file is plain and Spotify only has an extended or remix: unsure.
+- No artist in the name or tags: matched only with an exact title and a length within 15 s,
+  otherwise unsure.
+- Cuts of the same recording count as "no mix name": `Original Mix`, `Orig. Mix`, `Radio Edit`,
+  `Radio Mix`, `Single/Short/Main Version`, a bare `Edit`, `Clean`, `Explicit`, `(2011) Remaster(ed)`.
 
 **Cache + overrides: the human in the loop.** Every result is cached in
 `_app/spotify/matches.json`, so only new or renamed tracks are searched (a moved track keeps its
@@ -387,8 +392,8 @@ script:
 
 - makes at most one call per second, plus a little random jitter;
 - searches at most 300 tracks per run and then stops cleanly; the next run continues from the
-  cache. Playlists are only synced once every track has been searched, so a half-searched
-  folder never looks "empty";
+  cache. Playlists are synced on every run: a genre gets its playlist from its first match and
+  fills up on later runs;
 - only tries the plain-query fallback when the filtered search found nothing usable;
 - handles a 429 itself: a short `Retry-After` (≤ 60 s) is waited out. A longer one saves the cache,
   writes the end of the block to `_app/spotify/pauze.json` and stops with "Spotify blocks us until

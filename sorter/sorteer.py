@@ -125,6 +125,11 @@ def clean(fn, artist=''):
     n = re.sub(r'^(.+?) -\d+- (.+)$', r'\1 - \2', n)
     n = re.sub(r'^(.+?) - [^-]+? - \d{1,3} - (.+)$', r'\1 - \2', n)
     n = re.sub(r'^(.+?) - .+? CD \(\w\) - \d+ - (.+)$', r'\1 - \2', n)
+    # 'Artist - EP Name - 01 Title'; on a VA release the rest is 'Artist - Title' itself
+    n = re.sub(r'^(.+?) - [^-]+? - \d{2,3}\s+(?=\D)(.+)$',  # 2+ digits: not '- 2 Step Mix'
+               lambda m: m.group(2) if ' - ' in m.group(2) else m.group(1) + ' - ' + m.group(2), n)
+    n = re.sub(r'\s*\[[^\]\s]*[A-Z]{2,}\d{2,}[^\]\s]*\]', '', n)  # catalogue number '[†DK011†]'
+    n = re.sub(r'-\d{3}k$', '', n)  # '-320k'
     for p in [r'\[\s*free[^\]]*\]', r'\[spotify-downloader\.com\]', r'-?\s*www\.[^\s]+',
               r'official (lyrics )?(video|audio)', r'lyrics video', r'\s\(\d\)$', r'\[out now\]',
               r' - HD', r'_FINAL_MASTERED']:

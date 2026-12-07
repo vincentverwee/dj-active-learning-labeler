@@ -1280,18 +1280,18 @@ function renderInbox() {
   if (ib.sel) ib.sel = byPad.get(ib.sel.pad) || null;
   ib.sel ||= list.find(t => !marks[t.pad]) || list[0];
   const tb = $('ibList').tBodies[0]; tb.innerHTML = '';
+  const nice = t => (t.voorstel?.bestandsnaam || '').replace(/\.[^.]+$/, '') || t.naam;  // the name it gets on M
   for (const t of list) {
     const s = sugOf(t), z = t.voorstel?.zeker || 0, bar = el('span', { className: 'sure' }, el('i'));
     bar.firstChild.style.width = Math.round(z * 100) + '%'; bar.firstChild.style.background = z >= .8 ? 'var(--ok)' : z >= .5 ? 'var(--warn)' : 'var(--bad)';
     tb.append(el('tr', { className: t === ib.sel ? 'cur' : '', onclick: () => { ib.sel = t; play(t); renderInbox(); } },
-      el('td', {}, check(t)), el('td', { className: 'n', title: t.pad }, ...(t.dubbel_van ? [el('span', { className: 'badge', textContent: 'duplicate' }), ' '] : []), t.naam),
+      el('td', {}, check(t)), el('td', { className: 'n', title: t.pad }, ...(t.dubbel_van ? [el('span', { className: 'badge', textContent: 'duplicate' }), ' '] : []), nice(t)),
       el('td', { textContent: s.genre ? s.genre + (s.niveau ? ' · ' + s.niveau : '') : '?' }), el('td', { title: Math.round(z * 100) + '%' }, bar)));
   }
   const t = ib.sel, s = sugOf(t), d = $('ibDetail'); d.innerHTML = '';
-  d.append(el('div', { className: 'name', textContent: t.naam }), el('div', { className: 'hint', textContent: `${t.pad} · ${t.bpm || '?'} BPM · ${t.duur ? fmt(t.duur * 60) : '?'}` }),
+  d.append(el('div', { className: 'name', textContent: nice(t) }), el('div', { className: 'hint', textContent: `${t.pad} · ${t.bpm || '?'} BPM · ${t.duur ? fmt(t.duur * 60) : '?'}` }),
     el('div', { textContent: `suggestion: ${gName(s.genre)}${s.niveau ? ' · ' + lvName(s.genre, s.niveau) : ''} · ${Math.round((t.voorstel?.zeker || 0) * 100)}% sure` }));
-  const nn = t.voorstel?.bestandsnaam;
-  if (nn && nn !== split(t.pad)[1].replace(/\.[^.]+$/, '')) d.append(el('div', { className: 'hint', textContent: `will be renamed to: ${nn}` }));
+  if (nice(t) !== split(t.pad)[1].replace(/\.[^.]+$/, '')) d.append(el('div', { className: 'hint', textContent: `file now: ${split(t.pad)[1]} (renamed on M)` }));
   if (t.dubbel_van) d.append(el('div', { className: 'filters' }, el('span', { className: 'badge', textContent: 'duplicate' }), el('span', { textContent: 'of ' + t.dubbel_van + ' (DEL suggested)' }),
     el('button', { textContent: '▶ play that one', onclick: () => play(byPad.get(t.dubbel_van) || { pad: t.dubbel_van, naam: split(t.dubbel_van)[1] }) })));
   $('ibBars').innerHTML = ''; $('ibBars').append(...modelBars(t));
