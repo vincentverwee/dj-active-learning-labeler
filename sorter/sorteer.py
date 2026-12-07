@@ -119,6 +119,7 @@ def clean(fn, artist=''):
     m = re.match(r'^\d+-([^ ]+?)-([^ ]+)-[a-z0-9]+$', n)          # scene-naam 01-artiest-titel-groep
     if m and ' ' not in n:
         n = (m.group(1) + ' - ' + m.group(2)).replace('_', ' ').title()
+    n = re.sub(r'\s*-\s*\d{3}\s*kbps$', '', n, flags=re.I)   # YouTube rip '- 320 kbps': before the '- 01 -' rules eat it
     n = re.sub(r'^\[\d{1,3}\]\s*', '', n)
     n = re.sub(r'^\d{1,2}-\d{1,3}\s+', '', n)
     n = re.sub(r'^(.+?) - .+? \d{1,3} - (.+)$', r'\1 - \2', n)
