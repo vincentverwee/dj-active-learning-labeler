@@ -399,6 +399,7 @@ let answers = { mens: new Map(), uns: [], cons: [], verg: [] };  // menselijke_l
 let moved = new Map();  // _verplaatslog.csv: old path -> new path, to follow answers to where the file is now
 const lvName = (g, n) => G[g]?.niveaus.find(s => s[0] === String(n)) || (n ? `${n} ${ENAME[n] || ''}` : '-');
 const gName = g => g === 'DEL' ? 'DEL (delete)' : G[g]?.pad || g || '-';
+const chipName = g => g.startsWith('01') ? g : G[g]?.pad || g;  // filter chips: folder name; 01 keeps its code (its pad is "01 Feest & Populair/…")
 function targetDir(g, n) {
   if (g === 'DEL') return VERW;
   const x = G[g]; if (!x) throw new Error('unknown genre ' + g);
@@ -749,7 +750,7 @@ function exInitFilters() {
   ex.bmin = +$('fbmin').value; ex.bmax = +$('fbmax').value;
   $('fgenres').innerHTML = '';
   for (const c of Object.keys(G).sort(sortKey)) {
-    const b = el('button', { className: 'chip' + (ex.genres.has(c) ? ' on' : ''), textContent: c, title: G[c].pad });
+    const b = el('button', { className: 'chip' + (ex.genres.has(c) ? ' on' : ''), textContent: chipName(c), title: G[c].pad });
     b.style.setProperty('--fam', famCol(c));
     b.onclick = () => { ex.genres.has(c) ? ex.genres.delete(c) : ex.genres.add(c); b.classList.toggle('on'); renderExplorer(); };
     $('fgenres').append(b);
@@ -860,6 +861,7 @@ const fileKey = p => split(p)[1].toLowerCase(), pct = p => Math.round(p * 100) +
 // Queues, least sure first. done: file names already answered in the tile; marked(pad): waiting for "Move".
 function unsureQueues(tracks, done = new Set(), marked = () => false) {
   const own = {}; for (const t of tracks) if (t.eigen && t.niveau) own[t.genre] = (own[t.genre] || 0) + 1;
+  const leveled = new Set(tracks.filter(t => t.niveau).map(t => t.genre));
   const free = t => !marked(t.pad) && !done.has(fileKey(t.pad)), pool = tracks.filter(t => !t.eigen && free(t));
   const rank = (ts, f) => ts.map(t => ({ t, m: f(t) })).filter(x => x.m != null).sort((a, b) => a.m - b.m);
   return {
@@ -867,7 +869,9 @@ function unsureQueues(tracks, done = new Set(), marked = () => false) {
     pinned: PINNED.map(f => tracks.find(t => fileKey(t.pad).includes(f.toLowerCase()) && free(t))).filter(Boolean),
     genre: rank(pool, t => margin(t.oof_genre)),
     // energy within the current genre; under 20 own energy labels (MENS_ALLEEN in sorteer.py) the margin counts half, so it gets there sooner
-    energy: rank(pool.filter(t => t.niveau), t => { const m = margin(t.oof_niveau); return m == null ? null : (own[t.genre] || 0) < 20 ? m / 2 : m; }),
+    // tracks without a level in a genre that has levels (e.g. loose in the 09 root) come first: they have no energy label at all
+    // own genre label without a level still needs its level, so those stay in too
+    energy: rank(tracks.filter(t => free(t) && (t.niveau ? !t.eigen : leveled.has(t.genre))), t => { if (!t.niveau) return -1; const m = margin(t.oof_niveau); return m == null ? null : (own[t.genre] || 0) < 20 ? m / 2 : m; }),
   };
 }
 const unFilter = (q, gs) => !gs.size ? q : { ...q, genre: q.genre.filter(x => gs.has(x.t.genre)), energy: q.energy.filter(x => gs.has(x.t.genre)) };
@@ -892,15 +896,17 @@ function buildUnsure(q, mode = 'mix', size = 25, rnd = Math.random) {
 { // self-check: low margin first, energy boost under 20 own labels, 1 in 5 random, conflicts first
   const mk = (k, g, gm, em, own) => ({ pad: `${g}/t${k}.mp3`, genre: g, niveau: '1', eigen: !!own,
     oof_genre: [[g, .5 + gm / 2], ['x', .5 - gm / 2]], oof_niveau: [['1', .5 + em / 2], ['2', .5 - em / 2]] });
-  const ts = [...Array(60)].map((_, k) => mk(k, 'A', k / 60, k / 60)).concat([...Array(25)].map((_, k) => mk(100 + k, 'B', .9, .9, 1)), [mk(200, 'B', .2, .3)]);
+  const ts = [...Array(60)].map((_, k) => mk(k, 'A', k / 60, k / 60)).concat([...Array(25)].map((_, k) => mk(100 + k, 'B', .9, .9, 1)), [mk(200, 'B', .2, .3)],
+    [{ ...mk(300, 'A', .95, 0), niveau: '', oof_niveau: undefined }, { ...mk(301, 'C', .95, 0), niveau: '' }, { ...mk(302, 'A', .95, 0, 1), niveau: '' }]);  // loose in A (has levels) / C (no levels)
   let s = 1; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
   const q = unsureQueues(ts), at = (l, p) => q[l].findIndex(x => x.t.pad === p), r = buildUnsure(q, 'mix', 25, rnd);
   ts[30].conflict = [{ genre: 'A', niveau: '1' }, { genre: 'B', niveau: '1' }];
   const r2 = buildUnsure(unsureQueues(ts), 'mix', 25, rnd);
   console.assert(q.genre[0].t.pad === 'A/t0.mp3' && at('genre', 'A/t5.mp3') < at('genre', 'A/t50.mp3') && q.genre.every((x, k) => !k || q.genre[k - 1].m <= x.m) &&
     at('energy', 'A/t24.mp3') < at('energy', 'B/t200.mp3') && at('energy', 'B/t200.mp3') < at('energy', 'A/t40.mp3') &&
-    r.length === 25 && r.filter(x => x.src === 'random').length === 5 && new Set(r.map(x => x.t.pad)).size === 25 && !r.some(x => x.t.eigen) &&
-    r.filter(x => x.queue === 'genre').length >= 12 && r2[0].src === 'conflict' && r2[0].t.pad === 'A/t30.mp3', 'Unsure queues failed');
+    r.length === 25 && r.filter(x => x.src === 'random').length === 5 && new Set(r.map(x => x.t.pad)).size === 25 && !r.some(x => x.t.eigen && x.t.niveau) &&
+    r.filter(x => x.queue === 'genre').length >= 12 && r2[0].src === 'conflict' && r2[0].t.pad === 'A/t30.mp3' &&
+    q.energy[0].t.pad === 'A/t300.mp3' && at('energy', 'C/t301.mp3') === -1 && at('energy', 'A/t302.mp3') >= 0 && at('energy', 'B/t100.mp3') === -1, 'Unsure queues failed');
 }
 const unDone = () => new Set(answers.uns.map(r => fileKey(r.pad)));
 const unQueues = () => unsureQueues(lib.tracks, unDone(), p => !!marks[p]);
@@ -909,6 +915,7 @@ const top2 = (ps, name) => (ps || []).slice(0, 2).map(([c, p]) => `${name(c)} ${
 function whyLine(it) {  // one line on why the model is unsure
   const t = it.t, g = t.oof_genre || [], e = t.oof_niveau || [];
   if (it.src === 'conflict') return 'your answers disagree: ' + [...new Set(t.conflict.map(c => c.genre + (c.niveau ? ' lvl ' + c.niveau : '')))].join(' · ');
+  if (it.queue === 'energy' && !t.niveau) return 'no level yet: pick one';
   if (it.queue === 'energy') return 'energy: ' + top2(e, n => lvName(t.genre, n)) + (e[0] && e[0][0] !== t.niveau ? ' · model ≠ folder level' : '');
   return top2(g, c => c) + (g[0] && g[0][0] !== t.genre ? ' · model ≠ folder' : '');
 }
@@ -918,7 +925,7 @@ function renderUnsure() {
   box.append(el('div', { className: 'roundhead' }, el('button', { textContent: '← genres', onclick: () => { tr.unsure = null; renderTrainer(); } }), el('b', { textContent: 'Unsure: the tracks the model is least sure about' })),
     el('div', { className: 'chips' }, el('span', { className: 'hint', textContent: 'mode:' }), ...[['mix', 'Mix (genre + energy)'], ['conflict', `Conflicts ${q.conflicts.length}`], ['genre', `Genre ${qf.genre.length}`], ['energy', `Energy ${qf.energy.length}`]]
       .map(([m, l]) => chip(l, u.mode === m, () => { u.mode = m; renderUnsure(); }))),
-    el('div', { className: 'chips' }, el('span', { className: 'hint', textContent: 'genre:' }), ...Object.keys(G).sort(sortKey).map(c => chip(c, u.genres.has(c), () => { u.genres.has(c) ? u.genres.delete(c) : u.genres.add(c); renderUnsure(); }, famCol(c)))),
+    el('div', { className: 'chips' }, el('span', { className: 'hint', textContent: 'genre:' }), ...Object.keys(G).sort(sortKey).map(c => chip(chipName(c), u.genres.has(c), () => { u.genres.has(c) ? u.genres.delete(c) : u.genres.add(c); renderUnsure(); }, famCol(c)))),
     el('div', { className: 'filters' }, el('button', { textContent: 'Start 25 cards', onclick: unStart }), el('button', { textContent: 'Consistency check', onclick: retestStart }),
       `${q.pinned.length} pinned open case${q.pinned.length === 1 ? '' : 's'} · genre chips filter Genre and Energy`),
     el('p', { className: 'hint', textContent: lib.tracks.some(t => t.oof_genre) ? `Model scores from ${(lib.gemaakt || '?').replace('T', ' ').slice(0, 16)}, out-of-fold. Your answers count at once; "maak de app-data" retrains the model.`
@@ -1143,7 +1150,7 @@ function renderCompare() {
 function cmpOverview(box, rows) {
   const c = tr.cmp, st = cmpStats(rows), R = lib.rapport || {}, gr = lib.grenzen || {};
   const row = (...cells) => el('tr', {}, ...cells.map((x, i) => el(i ? 'td' : 'th', { textContent: x })));
-  box.append(el('div', { className: 'chips' }, ...cmpGenres().map(g => chip(g, c.genres.has(g), () => { c.genres.has(g) ? c.genres.delete(g) : c.genres.add(g); renderCompare(); }, famCol(g)))),
+  box.append(el('div', { className: 'chips' }, ...cmpGenres().map(g => chip(chipName(g), c.genres.has(g), () => { c.genres.has(g) ? c.genres.delete(g) : c.genres.add(g); renderCompare(); }, famCol(g)))),
     el('div', { className: 'filters' }, el('button', { textContent: 'Start 50 pairs', onclick: cmpStart }), 'no chip = the genre with the fewest comparisons per track'),
     el('table', { style: 'max-width:620px' }, row('genre', 'comparisons', 'tracks ≥ 3 / total', 'OOF R²', 'levels from'),
       ...cmpCounts(rows).map(x => row(G[x.g].pad, x.comps, `${x.n3} / ${x.total}`, gr[x.g]?.oof_r2 ?? '-', gr[x.g]?.actief ? 'scores' : 'old model'))),
@@ -1162,7 +1169,7 @@ function cmpRanking(box, rows) {
     tb.append(el('tr', { onclick: async () => play(t, await dropAt(t)) }, el('td', { textContent: k + 1 }), el('td', { className: 'n', textContent: t.naam + (t.test ? ' (testset)' : '') }),
       el('td', { textContent: `${f.s.toFixed(2)} ± ${f.se.toFixed(2)}` }), el('td', { textContent: f.n }), el('td', {}, d, lvName(c.rankG, t.niveau))));
   }
-  box.append(el('div', { className: 'chips' }, ...cmpGenres().map(g => chip(g, c.rankG === g, () => { c.rankG = g; renderCompare(); }, famCol(g)))),
+  box.append(el('div', { className: 'chips' }, ...cmpGenres().map(g => chip(chipName(g), c.rankG === g, () => { c.rankG = g; renderCompare(); }, famCol(g)))),
     el('p', { className: 'hint', textContent: 'Calm → hard. Live: your comparisons plus a weak prior from the old model. Click a row to hear it from the drop.' }),
     el('div', { className: 'scroll' }, el('table', { className: 'list' }, el('thead', {}, el('tr', {}, ...['#', 'name', 'score ± SE', 'n', 'folder level'].map(h => el('th', { textContent: h })))), tb)));
 }
