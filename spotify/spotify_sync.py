@@ -364,7 +364,7 @@ def sync_playlists(sp, a, tracks, status, f_pl, dry):
             print(f'  create    {name} ({len(uris)})')
             count['created'] += 1
             if not dry:
-                pid = sp.user_playlist_create(me, name, public=False, description=DESC)['id']
+                pid = sp.current_user_playlist_create(name, public=False, description=DESC)['id']  # POST /me/playlists: /users/{id}/playlists gives 403 in dev mode
                 known[name] = pid
                 save_json(f_pl, known)  # at once: a block halfway must not lose the id
                 put(sp, pid, uris)

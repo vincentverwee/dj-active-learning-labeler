@@ -24,3 +24,6 @@ spotify/.cache*
 
 # Private Claude Code instructions
 CLAUDE.md
+
+# Understand-Anything knowledge graph (local only)
+.ua/
