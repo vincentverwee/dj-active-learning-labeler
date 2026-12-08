@@ -33,6 +33,7 @@ INBOX = os.path.join(ROOT, '00 Inbox')
 NAKIJKEN = '00 Inbox/_Luisteren'      # alles wat Vincent moet beluisteren (nakijken + training)
 LUISTER_CSV = '_training.csv'
 MENS = os.path.join(HERE, 'menselijke_labels.csv')   # tracks waarvan Vincent zelf genre/energie koos
+NIET_TRAINEN = {'DULCI'}   # subfolders shown in the app/map but never trained on (a friend's messy remixes)
 MENS_GEWICHT = 5      # telt zoveel keer zwaarder bij het leren
 MENS_ALLEEN = 20      # vanaf zoveel eigen energie-labels in een genre: energie enkel op Vincents labels
 ANTWOORD_CSV = 'training_antwoorden.csv'
@@ -78,11 +79,10 @@ def genres():
         code = m.group(1) if m else d
         subs = _subdirs(d)
         named = [s for s in subs if not re.match(r'^\d', s)]
-        if named and len(named) == len(subs):            # 01: Feest / Meezingers / Remixes
-            for s in named:
-                tiers = [t for t in _subdirs(d + '/' + s) if re.match(r'^\d', t)]
-                out[f'{code}-{s}'] = (d + '/' + s, tiers)
-        else:
+        for s in named:                                  # 01: Feest / Meezingers / Remixes, 09: Ravermeister
+            tiers = [t for t in _subdirs(d + '/' + s) if re.match(r'^\d', t)]
+            out[f'{code}-{s}'] = (d + '/' + s, tiers)
+        if len(named) < len(subs) or not subs:           # own levels next to named subgenres (09) or none
             out[code] = (d, [s for s in subs if re.match(r'^\d', s)])
     return out
 
@@ -140,6 +140,8 @@ def clean(fn, artist=''):
     n = n.replace('_', ' ') if n.count('_') >= 2 and ' ' not in n else n
     n = re.sub(r'\s{2,}', ' ', n).strip(' -._')
     artist = re.split(r'\s*[;/]\s*', artist)[0] if artist else artist
+    if artist and re.match(r'^[A-D]\d?\.\s+' + re.escape(artist.strip()), n, re.I):  # vinyl side 'A. Artist - Title'
+        n = re.sub(r'^[A-D]\d?\.\s+', '', n)
     if artist and ' - ' not in n and artist.lower() not in n.lower():
         n = artist.strip() + ' - ' + n
     return n + x.lower()
@@ -451,7 +453,7 @@ def _train_data():
     G = genres()
     lib = _load(LIB_FP)
     test = testset()
-    rows = [(p, *label(p, G)) for p in lib if p not in test]
+    rows = [(p, *label(p, G)) for p in lib if p not in test and not any(f'/{d}/' in p for d in NIET_TRAINEN)]
     rows = [r for r in rows if r[1]]
     X = np.stack([lib[p] for p, _, _ in rows])
     y = np.array([g for _, g, _ in rows])

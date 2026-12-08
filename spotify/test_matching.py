@@ -119,6 +119,8 @@ class Helpers(unittest.TestCase):
         self.assertTrue(skipped('11 Sets & Mixes/a.mp3'))
         self.assertTrue(skipped('03 Techno/_old/a.mp3'))
         self.assertFalse(skipped('03 Techno/2 Driving/a.mp3'))
+        self.assertTrue(skipped('01 Feest & Populair/Remixes/DULCI/a.mp3'))
+        self.assertFalse(skipped('09 Classics 90s Rave & Trance/Ravermeister/a.mp3'))
 
 
 class GenrePlaylists(unittest.TestCase):
