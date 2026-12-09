@@ -1,6 +1,7 @@
 # Experiment log
 
-Short notes on what I tried, in order. Details and tables are in the [README](../README.md).
+Short notes on what I tried, in order. Details and tables are in
+[results.md](results.md) and [energy-study.md](energy-study.md).
 
 ## 4 December 2026
 
@@ -51,4 +52,4 @@ Short notes on what I tried, in order. Details and tables are in the [README](..
   level, paired per fold against the current model). Current 63.9%, baseline 54.0%; best option
   fingerprint + drop fingerprint 64.5%, ahead in only 11 of 25 folds. Training the features on my
   own labels only (to rule out formula leakage) changed nothing. Not adopted; test set not used.
-  Table in the README, script `sorter/portfolio/energy_study.py`.
+  Table in [energy-study.md](energy-study.md), script `sorter/portfolio/energy_study.py`.

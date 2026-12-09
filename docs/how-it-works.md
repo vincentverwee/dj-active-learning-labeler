@@ -28,7 +28,7 @@ tracks of that genre that have energy subfolders.
 - My own labels (tracks where I chose the energy in the app) count **5 times** as heavily.
 - From **20 own labels** in a genre, energy for that genre learns **only** from my labels.
   Most energy folders were first filled by an old BPM/loudness formula, so the folder labels
-  are noisy (see [the README](../README.md#story-energy-levels-and-label-leakage)).
+  are noisy (see [energy-study.md](energy-study.md#energy-levels-and-label-leakage)).
 
 ## Decision rule for a new track
 
@@ -53,6 +53,33 @@ sorter (Claude session) writes _app/bibliotheek.json + _app/inbox.json   (analys
   → "Verplaats N tracks": the app moves the files, logs every move, adds my labels to menselijke_labels.csv
   → next sorter run retrains (my labels weigh 5x) and writes new JSON
 ```
+
+## Workflow in short
+
+The loop: my Claude session runs the sorter, which only *analyses* and writes
+`_app/bibliotheek.json` and `_app/inbox.json`. I label in the app, which moves
+the files itself: every move goes to `_verplaatslog.csv` (the same log the
+sorter's `undo` reads), and every decision goes to `menselijke_labels.csv`. The
+next run retrains on those labels (5x weight) and writes new JSON.
+
+The app has three views:
+
+- **Explorer**: a map of the whole library with filters, neighbours and crates
+  (set lists, exported as M3U8 for Rekordbox).
+- **Trainer**: rounds of 40 per genre: 20 tracks the model doubts most (spread
+  over the energy levels), 10 from other genres it links to this one, and 10
+  random. That's classic active learning: uncertainty sampling plus boundary
+  candidates plus a random control.
+- **Inbox**: new music, least sure first; Enter accepts the suggestion (with a
+  cleaned file name), duplicates get flagged.
+
+Decisions are marks until I press **Verplaats**. **Undo last batch** puts a
+batch back. The app never erases audio: DEL moves a file to `_Verwijderen (mag
+weg)`.
+
+Earlier genre rounds (copies in `_Luisteren`, answers processed by the sorter):
+Techno, House, Trance, Feest, Meezingers and Remixes, 40 tracks each: about 240
+own labels in total.
 
 ## The labeling app (`app/index.html`)
 
