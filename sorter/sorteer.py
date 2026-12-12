@@ -1,43 +1,23 @@
 #!/usr/bin/env python3
 """DJ-inbox sorteerder, versie 2 (4 dec 2026). Twee meningen: naam/kennis (Claude) + geluid (musicnn + Discogs-EffNet).
 
-Gebruik (vanuit device_bash, in deze map):
-  python3 sorteer.py mappen                 -> toont de genre-codes (gelezen van schijf)
-  python3 sorteer.py analyse                -> analyseert '00 Inbox' (herhalen tot KLAAR)
-  python3 sorteer.py verplaats keuzes.csv   -> verplaatst; keuzes.csv: pad;genre-code
-  python3 sorteer.py verplaats keuzes.csv --proef   -> toont alleen wat er zou gebeuren
-  python3 sorteer.py leer                   -> vingerafdrukken bibliotheek bijwerken (herhalen tot KLAAR)
-  python3 sorteer.py undo [run-id]          -> zet een run terug (standaard de laatste)
-  python3 sorteer.py runs                   -> toont alle runs in het log
-  python3 sorteer.py ronde <genre> [n] [--proef] -> genre-ronde: ~n kopieen uit een genre naar _Luisteren
-  python3 sorteer.py kaart                  -> _Luisteren/_kaart.json opnieuw maken (kaart voor de app)
-  python3 sorteer.py luister [--proef]      -> verwerkt _Luisteren/training_antwoorden.csv (uit de app):
-                                               originelen naar hun map, training-kopieen gewist,
-                                               V (verwijderen) -> '_Verwijderen (mag weg)', niets gewist
-
-Genre-code = nummer van de map ('03', '07b', '14'), voor 01 '01-Feest', '01-Meezingers', '01-Remixes',
-'X' = nakijken, of een volledige nieuwe mapnaam ('15 Dubstep').
-
-Regel: valt de keuze van Claude binnen de 2 beste gokken van het geluidsmodel (of kans >= 20%),
-dan verplaatsen; het energieniveau kiest het geluidsmodel (geleerd uit de huidige mappen).
-Anders -> '00 Inbox/_Luisteren' met beide meningen in het log en een rij in _training.csv,
-zodat de track in de app dj-active-labeler verschijnt.
-Het model leert van de huidige mappen: verplaats je zelf iets, dan telt dat bij de volgende 'leer'/'analyse'.
+Gebruik (in WSL via wsl-run.sh, in deze map). Verplaatsen doet de app; dit script analyseert alleen:
+  python3 sorteer.py mappen          -> toont de genre-codes (gelezen van schijf)
+  python3 sorteer.py analyse         -> analyseert '00 Inbox' (herhalen tot KLAAR)
+  python3 sorteer.py leer            -> vingerafdrukken bibliotheek bijwerken (herhalen tot KLAAR)
+  python3 sorteer.py undo [run-id]   -> zet een run terug (standaard de laatste; ook wat de app half terugzette)
+  python3 sorteer.py runs            -> toont alle runs in het log
 """
-import os, sys, csv, json, re, subprocess, datetime, collections, time
+import os, sys, csv, json, re, subprocess, datetime, collections, time, contextlib
 os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '3')
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 INBOX = os.path.join(ROOT, '00 Inbox')
-NAKIJKEN = '00 Inbox/_Luisteren'      # alles wat Vincent moet beluisteren (nakijken + training)
-LUISTER_CSV = '_training.csv'
 MENS = os.path.join(HERE, 'menselijke_labels.csv')   # tracks waarvan Vincent zelf genre/energie koos
 NIET_TRAINEN = {'DULCI'}   # subfolders shown in the app/map but never trained on (a friend's messy remixes)
 MENS_GEWICHT = 5      # telt zoveel keer zwaarder bij het leren
 MENS_ALLEEN = 20      # vanaf zoveel eigen energie-labels in een genre: energie enkel op Vincents labels
-ANTWOORD_CSV = 'training_antwoorden.csv'
-VERWIJDEREN = '_Verwijderen (mag weg)'  # V in de app: apart gezet, nooit gewist
 LOG = os.path.join(ROOT, '_verplaatslog.csv')
 FP_DIR = os.path.join(HERE, 'fingerprints')
 LIB_FP = os.path.join(FP_DIR, 'bibliotheek.npz')
@@ -45,22 +25,8 @@ INBOX_FP = os.path.join(FP_DIR, 'inbox.npz')
 ANALYSE = os.path.join(HERE, 'inbox_analyse.csv')
 AUDIO = {'.mp3', '.wav', '.flac', '.m4a', '.ogg', '.opus', '.aiff', '.aif'}
 BUDGET = 140          # seconden per aanroep (device_bash stopt na 180 s)
-WORKERS = 1
+WORKERS = 1           # processen in drops.py
 DIM = 2006 + 1280 + 400   # musicnn (MSD+MTT) + EffNet-embedding + 400 Discogs-stijlen
-
-
-# ---------- installatie ----------
-def ensure_libs():
-    try:
-        import musicnn, librosa, sklearn, tensorflow  # noqa: F401
-    except ImportError:
-        pip = [sys.executable, '-m', 'pip', 'install', '-q', '--user']
-        subprocess.run(pip + ['tensorflow-cpu==2.15.*', 'librosa', 'scikit-learn', 'soundfile'], check=True)
-        subprocess.run(pip + ['--no-deps', 'musicnn'], check=True)
-    try:
-        import essentia  # noqa: F401
-    except ImportError:
-        subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '--user', 'essentia-tensorflow'], check=True)
 
 
 # ---------- mappen (altijd van schijf) ----------
@@ -135,6 +101,7 @@ def clean(fn, artist=''):
               r'official (lyrics )?(video|audio)', r'lyrics video', r'\s\(\d\)$', r'\[out now\]',
               r' - HD', r'_FINAL_MASTERED']:
         n = re.sub(p, '', n, flags=re.I)
+    n = re.sub(r'\s*[(\[]\s*[)\]]', '', n)   # '()' left by '(Official Video)'
     n = re.sub(r'^(\d{1,4}\s*[-._]\s*)+(?=\D)', '', n)
     n = re.sub(r'^\d{1,3}\s+(?=[A-Za-z])', '', n)
     n = n.replace('_', ' ') if n.count('_') >= 2 and ' ' not in n else n
@@ -281,17 +248,10 @@ def _save(d, fp):
 
 def _compute(todo, store, fp, on_meta=None):
     """vingerafdrukken berekenen tot het tijdsbudget op is; geeft aantal dat nog overblijft"""
-    import multiprocessing as mp
     t0, n = time.time(), 0
     if todo:
-        if WORKERS <= 1:                    # stabieler: alles in één proces (meerdere TF-processen liepen vast)
-            _init()
-            results = map(_fingerprint, todo)
-            pool = None
-        else:
-            pool = mp.Pool(WORKERS, initializer=_init)
-            results = pool.imap_unordered(_fingerprint, todo)
-        for rel, vec, meta, err in results:
+        _init()                             # één proces: meerdere TF-processen liepen vast
+        for rel, vec, meta, err in map(_fingerprint, todo):
             n += 1
             if vec is not None:
                 store[rel] = vec
@@ -301,15 +261,12 @@ def _compute(todo, store, fp, on_meta=None):
                 on_meta(rel, meta, vec is not None)
             if time.time() - t0 > BUDGET:
                 break
-        if pool:
-            pool.terminate()
     _save(store, fp)
     return len(todo) - n
 
 
 def leer(quiet=False):
     """bibliotheek-vingerafdrukken in lijn brengen met de mappen; verplaatste bestanden opnieuw koppelen"""
-    ensure_libs()
     lib = {p: v for p, v in _load(LIB_FP).items() if v.shape[0] == DIM}   # oude formaten opnieuw berekenen
     files = library_files()
     fs = set(files)
@@ -355,27 +312,31 @@ def mens_labels():
     if not os.path.exists(MENS):
         return set()
     rows = list(csv.DictReader(open(MENS, encoding='utf-8-sig'), delimiter=';'))
-    nieuw = {}
-    for r in log_rows():
-        nieuw[r['oud pad']] = r['nieuw pad']
+    nieuw = {r['oud pad']: r['nieuw pad'] for r in log_rows()}
     out, gewijzigd = set(), False
     for r in rows:
-        p, n = r['pad'], 0
-        while not os.path.exists(os.path.join(ROOT, p)) and p in nieuw and n < 20:
-            p = nieuw[p]; n += 1
-        if p != r['pad']:
+        p = volg(r['pad'], nieuw)
+        if p and p != r['pad']:
             r['pad'] = p; gewijzigd = True
-        if os.path.exists(os.path.join(ROOT, p)):
+        if p:
             out.add(p)
     if gewijzigd:
         _mens_write(rows)
     return out
 
 
+@contextlib.contextmanager
+def veilig(fp, **kw):
+    """write to fp.tmp, then replace fp: an interrupted write never leaves a half file"""
+    with open(fp + '.tmp', 'w', **kw) as f:
+        yield f
+    os.replace(fp + '.tmp', fp)
+
+
 def _mens_write(rows):
     # one row per pad (the oldest): following moves can make two old rows point at the same new pad
     seen = set(); rows = [r for r in rows if not (r['pad'] in seen or seen.add(r['pad']))]
-    with open(MENS, 'w', newline='', encoding='utf-8-sig') as f:   # closed: it is read again in the same run
+    with veilig(MENS, newline='', encoding='utf-8-sig') as f:   # closed: it is read again in the same run
         w = csv.DictWriter(f, fieldnames=['pad', 'bron', 'datum'], delimiter=';')
         w.writeheader(); w.writerows(rows)
 
@@ -539,7 +500,6 @@ HDR = ['pad', 'artiest', 'titel', 'genre_tag', 'bpm', 'duur_min', 'kbps', 'dubbe
 
 
 def analyse():
-    ensure_libs()
     if leer(quiet=True):
         print('eerst de bibliotheek bijwerken - roep opnieuw aan')
         return
@@ -584,16 +544,6 @@ def analyse():
 
 
 # ---------- verplaatsen / log ----------
-def target(d, name):
-    t = os.path.join(d, name)
-    n, x = os.path.splitext(name)
-    i = 2
-    while os.path.exists(os.path.join(ROOT, t)):
-        t = os.path.join(d, f'{n} ({i}){x}')
-        i += 1
-    return t
-
-
 def log_rows():
     if not os.path.exists(LOG):
         return []
@@ -601,320 +551,10 @@ def log_rows():
 
 
 def write_log(rows):
-    w = csv.DictWriter(open(LOG, 'w', newline='', encoding='utf-8-sig'),
-                       fieldnames=['run', 'tijd', 'oud pad', 'nieuw pad', 'reden'], delimiter=';')
-    w.writeheader()
-    w.writerows(rows)
-
-
-
-# ---------- _Luisteren: één map voor nakijken + training (app dj-active-labeler) ----------
-LUISTER_VELDEN = ['code', 'bestand', 'nu_genre', 'nu_energie', 'model_genre', 'model_energie', 'origineel', 'reden']
-
-
-def _lrows():
-    f = os.path.join(ROOT, NAKIJKEN, LUISTER_CSV)
-    if not os.path.exists(f):
-        return []
-    return list(csv.DictReader(open(f, encoding='utf-8-sig'), delimiter=';'))
-
-
-def _lwrite(rows):
-    os.makedirs(os.path.join(ROOT, NAKIJKEN), exist_ok=True)
-    w = csv.DictWriter(open(os.path.join(ROOT, NAKIJKEN, LUISTER_CSV), 'w', newline='', encoding='utf-8-sig'),
-                       fieldnames=LUISTER_VELDEN, delimiter=';', extrasaction='ignore')
-    w.writeheader()
-    w.writerows(rows)
-
-
-def luister_rij(rel, nu_genre='', nu_energie='', model_genre='', model_energie='', reden='', origineel='',
-                prefix='N'):
-    """Zet een bestand dat al in _Luisteren staat in _training.csv, met een code voor de naam
-    (N01 = nakijken, G/E = training-kopie). Geeft het nieuwe pad terug."""
-    rows = _lrows()
-    nrs = [int(m.group(1)) for r in rows for m in [re.match(prefix + r'(\d+)$', r['code'])] if m]
-    code = f'{prefix}{(max(nrs) + 1 if nrs else 1):02d}'
-    d, f = os.path.split(rel)
-    nieuw = target(d, f'{code} {f}')
-    os.rename(os.path.join(ROOT, rel), os.path.join(ROOT, nieuw))
-    rows.append({'code': code, 'bestand': os.path.relpath(nieuw, NAKIJKEN).replace(os.sep, '/'),
-                 'nu_genre': nu_genre, 'nu_energie': nu_energie, 'model_genre': model_genre,
-                 'model_energie': model_energie, 'origineel': origineel, 'reden': reden})
-    _lwrite(rows)
-    return nieuw
-
-
-def _tier_dir(genre, energie):
-    full = os.path.join(ROOT, genre)
-    if not os.path.isdir(full):
-        return genre                                     # nieuwe map
-    tiers = sorted(d for d in os.listdir(full) if os.path.isdir(os.path.join(full, d)) and re.match(r'^\d', d))
-    if not tiers:
-        return genre
-    e = int(energie) if str(energie).strip().isdigit() else (len(tiers) + 1) // 2
-    hit = [t for t in tiers if t.startswith(str(e))]
-    return genre + '/' + (hit[0] if hit else (tiers[-1] if e > len(tiers) else tiers[0]))
-
-
-def luister(proef=False):
-    """Verwerkt de antwoorden uit de app. Originelen (nakijken) gaan naar hun map; bij training-kopieën
-    gaat het origineel in de bibliotheek naar de nieuwe plek en wordt de kopie gewist
-    (lukt wissen niet: naar _Dubbels (mag weg))."""
-    af = os.path.join(ROOT, NAKIJKEN, ANTWOORD_CSV)
-    if not os.path.exists(af):
-        print('Geen', ANTWOORD_CSV, 'in', NAKIJKEN); return
-    info = {r['code']: r for r in _lrows()}
-    ans = list(csv.DictReader(open(af, encoding='utf-8-sig'), delimiter=';'))
-    run = datetime.datetime.now().strftime('luister-%Y%m%d-%H%M%S')
-    log = log_rows(); klaar = set(); stats = collections.Counter(); bevestigd = []
-    now = lambda: datetime.datetime.now().isoformat(timespec='seconds')
-    for a in ans:
-        code, genre = a['code'], (a.get('genre') or '').strip()
-        if not genre or genre.upper().startswith('X'):
-            print('blijft (geen keuze):', code); continue
-        r = info.get(code, {})
-        kopie = os.path.join(NAKIJKEN, r.get('bestand') or a['bestand'])
-        orig = r.get('origineel', '')
-        bron = orig or kopie
-        if not os.path.exists(os.path.join(ROOT, bron)):
-            print('!! niet gevonden:', bron); continue
-        weg = genre.upper() == 'V'   # V = verwijderen: alleen apart zetten, niets wissen (undo zet het terug)
-        d = VERWIJDEREN if weg else _tier_dir(genre, a.get('energie', ''))
-        naam = re.sub(r'^[A-Z]\d+\s+', '', os.path.basename(bron))
-        if os.path.dirname(bron) == d:
-            print('blijft staan:', code, bron); stats['al goed'] += 1
-            if not proef:
-                bevestigd.append(bron)
-        else:
-            t = target(d, naam)
-            print(f'{code}: {bron} -> {t}')
-            stats[d.split('/')[0]] += 1
-            if not proef:
-                os.makedirs(os.path.join(ROOT, d), exist_ok=True)
-                os.rename(os.path.join(ROOT, bron), os.path.join(ROOT, t))
-                log.append({'run': run, 'tijd': now(), 'oud pad': bron, 'nieuw pad': t,
-                            'reden': (f"app {code}: V (verwijderen)" if weg else f"app {code}: {genre} niveau {a.get('energie', '')}") +
-                                     (f" - {a['opmerking']}" if a.get('opmerking') else '')})
-        if orig and not proef and os.path.exists(os.path.join(ROOT, kopie)):
-            try:
-                os.remove(os.path.join(ROOT, kopie)); stats['kopie gewist'] += 1
-            except OSError:
-                t = target('_Dubbels (mag weg)/training-kopieën', os.path.basename(kopie))
-                os.makedirs(os.path.join(ROOT, os.path.dirname(t)), exist_ok=True)
-                os.rename(os.path.join(ROOT, kopie), os.path.join(ROOT, t))
-                log.append({'run': run, 'tijd': now(), 'oud pad': kopie, 'nieuw pad': t,
-                            'reden': f'training-kopie {code} (wissen niet toegestaan)'})
-                stats['kopie naar _Dubbels'] += 1
-        klaar.add(code)
-    if proef:
-        print('PROEF - niets verplaatst.', dict(stats)); return
-    write_log(log)
-    mens_toevoegen([r['nieuw pad'] for r in log if r['run'] == run and r['reden'].startswith('app ')] + bevestigd,
-                   'app ' + run)
-    _lwrite([r for c, r in info.items() if c not in klaar])
-    os.rename(af, os.path.join(HERE, f'antwoorden-{run}.csv'))
-    kaart()
-    print('run', run, dict(stats), '- nog in _Luisteren:', len(info) - len(klaar & set(info)))
-
-
-def ronde(code, n=40, proef=False):
-    """Genre-ronde: ~n KOPIEËN van tracks uit één genre naar _Luisteren, gespreid over de huidige
-    energieniveaus, met 'nu' (huidige map/niveau) en 'model' (gok van het model). Tracks die Vincent al
-    zelf labelde of die al in _Luisteren staan worden overgeslagen."""
-    import random, shutil
-    G, gm, tm = _model()
-    k = resolve(code, G)
-    if k not in G:
-        print('onbekend genre:', code, '- kies uit:', ', '.join(G)); return
-    lib = _load(LIB_FP); mens = mens_labels()
-    al = {r.get('origineel') for r in _lrows()}
-    kand = collections.defaultdict(list)
-    for p in lib:
-        g, t = label(p, G)
-        if g == k and p not in mens and p not in al and os.path.exists(os.path.join(ROOT, p)):
-            kand[t].append(p)
-    rnd = random.Random(datetime.date.today().isoformat() + k)
-    niveaus = sorted(kand); per = max(1, n // max(1, len(niveaus)))
-    keuze = []
-    for t in niveaus:
-        rnd.shuffle(kand[t]); keuze += kand[t][:per]
-    rest = [p for t in niveaus for p in kand[t][per:]]; rnd.shuffle(rest)
-    keuze += rest[:max(0, n - len(keuze))]
-    print(f'genre-ronde {k}: {len(keuze)} tracks', {t: sum(1 for p in keuze if label(p, G)[1] == t) for t in niveaus})
-    if proef:
-        return
-    os.makedirs(os.path.join(ROOT, NAKIJKEN), exist_ok=True)
-    for p in sorted(keuze):
-        vec = lib[p]; pr, top = guess(vec, G, gm, tm); t_nu = label(p, G)[1]
-        kopie = target(NAKIJKEN, os.path.basename(p))
-        shutil.copy2(os.path.join(ROOT, p), os.path.join(ROOT, kopie))
-        luister_rij(kopie, nu_genre=G[k][0], nu_energie=t_nu[:1], model_genre=G[top[0]][0],
-                    model_energie=(tier_for(top[0], vec, G, tm) or '')[:1],
-                    reden=f'genre-ronde {k} (model {pr.get(k, 0):.0%} {k})', origineel=p, prefix='T')
-    kaart()
-    print('klaar: open _Luisteren in de app')
-
-
-KAART_JSON = '_kaart.json'
-
-
-def kaart():
-    """Schrijft _Luisteren/_kaart.json voor de app: een 2D-kaart van de bibliotheek (t-SNE van de
-    vingerafdrukken), met per track in _Luisteren zijn plek op de kaart, de 5 meest gelijkende tracks
-    uit de bibliotheek en de kansen van het model voor genre en energie. Ruimt ook rijen op van
-    bestanden die niet meer bestaan."""
-    import numpy as np
-    from sklearn.preprocessing import StandardScaler
-    from sklearn.decomposition import PCA
-    from sklearn.manifold import TSNE
-    rows = [r for r in _lrows() if os.path.exists(os.path.join(ROOT, NAKIJKEN, r['bestand']))]
-    _lwrite(rows)
-    uit = os.path.join(ROOT, NAKIJKEN, KAART_JSON)
-    if not rows:
-        if os.path.exists(uit):
-            os.remove(uit)
-        print('kaart: _Luisteren is leeg'); return
-    G, gm, tm = _model()
-    lib = _load(LIB_FP); inb = _load(INBOX_FP)
-    L = [(p, *label(p, G)) for p in lib]
-    L = [(p, g, t) for p, g, t in L if g in G and not g.startswith('11')]
-    terug = {r['nieuw pad']: r['oud pad'] for r in log_rows()}
-    vecs = {}
-    for r in rows:
-        if r.get('origineel') and r['origineel'] in lib:
-            vecs[r['code']] = lib[r['origineel']]; continue
-        naam = re.sub(r'^[A-Z]\d+\s+', '', os.path.basename(r['bestand']))
-        bron = terug.get(f'{NAKIJKEN}/{naam}')
-        if bron in inb:
-            vecs[r['code']] = inb[bron]; continue
-        _init(); res = _fingerprint(f"{NAKIJKEN}/{r['bestand']}")
-        if res[1] is not None:
-            vecs[r['code']] = res[1]
-    codes = [c for c in vecs]
-    X = np.stack([lib[p] for p, _, _ in L] + [vecs[c] for c in codes])
-    Z = StandardScaler().fit_transform(X)
-    Zp = PCA(50, random_state=0).fit_transform(Z)
-    xy = TSNE(2, perplexity=35, init='pca', random_state=0).fit_transform(Zp)
-    xy = (xy - xy.min(0)) / (xy.max(0) - xy.min(0)) * 100
-    nb = len(L)
-    Zn = Zp / np.linalg.norm(Zp, axis=1, keepdims=True)
-    naam = lambda p: os.path.splitext(os.path.basename(p))[0]
-    out = {'gemaakt': datetime.datetime.now().isoformat(timespec='seconds'),
-           'genres': {k: v[0] for k, v in G.items()},
-           'bibliotheek': [[round(float(xy[i, 0]), 1), round(float(xy[i, 1]), 1), g, t[:1], naam(p)]
-                           for i, (p, g, t) in enumerate(L)],
-           'luister': {}}
-    for j, c in enumerate(codes):
-        i = nb + j; v = vecs[c]
-        pr, top = guess(v, G, gm, tm)
-        sim = Zn[:nb] @ Zn[i]
-        zelf = next((r.get('origineel') for r in rows if r['code'] == c), '')
-        buren = [[naam(L[k][0]), L[k][1], L[k][2][:1], round(float(sim[k]), 3)]
-                 for k in np.argsort(-sim) if L[k][0] != zelf][:5]
-        energie = {}
-        for g in dict.fromkeys(top[:2]):
-            if g in tm:
-                energie[g] = [[str(t)[:1], round(float(q), 3)] for t, q in zip(tm[g].classes_, tm[g].predict_proba(v[None])[0])]
-        out['luister'][c] = {'x': round(float(xy[i, 0]), 1), 'y': round(float(xy[i, 1]), 1),
-                             'genre_kans': [[g, round(float(pr[g]), 3)] for g in top[:3]],
-                             'energie_kans': energie, 'buren': buren}
-    json.dump(out, open(uit, 'w', encoding='utf-8'), ensure_ascii=False)
-    print(f'kaart: {nb} bibliotheek-tracks, {len(codes)} in _Luisteren -> {NAKIJKEN}/{KAART_JSON}')
-
-def verplaats(keuzefile, proef=False):
-    an = {r['pad']: r for r in csv.DictReader(open(ANALYSE, encoding='utf-8'))}
-    inb = _load(INBOX_FP)
-    lib = _load(LIB_FP)
-    G, gm, tm = _model()
-    run = datetime.datetime.now().strftime('inbox-%Y%m%d-%H%M%S')
-    log = log_rows()
-    stats = collections.Counter()
-    for row in csv.reader(open(keuzefile, encoding='utf-8'), delimiter=';'):
-        if not row or row[0] == 'pad':
-            continue
-        p, keuze = row[0], row[1].strip()
-        a = an.get(p)
-        if not a or not os.path.exists(os.path.join(ROOT, p)):
-            print('overgeslagen (niet in analyse of niet gevonden):', p)
-            continue
-        g = resolve(keuze, G)
-        vec = inb.get(p)
-        reden = []
-        if a.get('dubbel_van'):
-            dest, reden = '_Dubbels (mag weg)', ['dubbel van ' + a['dubbel_van']]
-        elif g == 'X':
-            dest, reden = NAKIJKEN, ['Claude twijfelt'] + ([f"geluid: {a['geluid_1']} ({a['kans_1']})"] if vec is not None else [])
-        elif g is None:
-            dest, reden = keuze, ['nieuwe map ' + keuze]
-        elif vec is None:
-            dest = G[g][0] + ('/' + G[g][1][len(G[g][1]) // 2] if G[g][1] else '')
-            reden = [f'genre {g} (geen geluidsanalyse mogelijk, middelste energie)']
-        else:
-            pr, top = guess(vec, G, gm, tm)
-            if g in top[:2] or pr.get(g, 0) >= 0.20:
-                t = tier_for(g, vec, G, tm)
-                dest = G[g][0] + ('/' + t if t else '')
-                wie = 'eens' if g == top[0] else f'geluid 2e keus, 1e: {top[0]} ({pr[top[0]]:.2f})'
-                reden = [f'genre {g}: {wie} ({pr.get(g, 0):.2f})'] + ([f'energie {t}'] if t else [])
-            else:
-                dest = NAKIJKEN
-                reden = [f'oneens - Claude: {g}, geluid: {top[0]} ({pr[top[0]]:.2f}) / {top[1]} ({pr[top[1]]:.2f})']
-        if a.get('kbps') and str(a['kbps']).isdigit() and int(a['kbps']) < 200 and p.lower().endswith('.mp3'):
-            reden.append(f"lage kwaliteit {a['kbps']} kbps")
-        stats[dest.split('/')[0] if dest != NAKIJKEN else 'Nakijken'] += 1
-        t = target(dest, clean(os.path.basename(p), a.get('artiest', '')))
-        print(f'{p}  ->  {t}   ({"; ".join(reden)})')
-        if proef:
-            continue
-        os.makedirs(os.path.join(ROOT, dest), exist_ok=True)
-        try:
-            os.rename(os.path.join(ROOT, p), os.path.join(ROOT, t))
-        except OSError as e:
-            print('NIET VERPLAATST (staat misschien open in een speler/Rekordbox):', p, '-', e)
-            continue
-        if vec is not None and not t.startswith(('_', '00')):
-            lib[t] = vec                                  # meteen deel van de bibliotheek
-        if dest == NAKIJKEN:
-            ng = G[g][0] if g in G else (keuze if g not in (None, 'X') else '')
-            mg = mt = nt = ''
-            if vec is not None:
-                pr2, top2 = guess(vec, G, gm, tm)
-                mg = G[top2[0]][0]
-                mt = (tier_for(top2[0], vec, G, tm) or '')[:1]
-                nt = (tier_for(g, vec, G, tm) or '')[:1] if g in G else ''
-            t = luister_rij(t, ng, nt, mg, mt, '; '.join(reden))
-        log.append({'run': run, 'tijd': datetime.datetime.now().isoformat(timespec='seconds'),
-                    'oud pad': p, 'nieuw pad': t, 'reden': '; '.join(reden)})
-        write_log(log)
-    if proef:
-        print('PROEF - niets verplaatst.', dict(stats))
-        return
-    _save(lib, LIB_FP)
-    if stats.get('Nakijken'):
-        kaart()
-    # niet-audio en lege submappen uit de inbox opruimen (verplaatsen, niet wissen)
-    for dp, dn, fs in list(os.walk(INBOX)):
-        if _skip_inbox(dp):
-            continue
-        for f in fs:
-            if os.path.splitext(f)[1].lower() in AUDIO:
-                continue
-            src = os.path.relpath(os.path.join(dp, f), ROOT)
-            t = target(os.path.join('_Niet-muziek', 'inbox-extra', os.path.relpath(dp, INBOX)), f)
-            os.makedirs(os.path.join(ROOT, os.path.dirname(t)), exist_ok=True)
-            os.rename(os.path.join(ROOT, src), os.path.join(ROOT, t))
-            log.append({'run': run, 'tijd': datetime.datetime.now().isoformat(timespec='seconds'),
-                        'oud pad': src, 'nieuw pad': t, 'reden': 'geen muziek'})
-    for d in os.listdir(INBOX):
-        full = os.path.join(INBOX, d)
-        if os.path.isdir(full) and not d.startswith('_') and not any(fs for _, _, fs in os.walk(full)):
-            t = target(os.path.join('_Niet-muziek', '_lege oude mappen'), d)
-            os.makedirs(os.path.join(ROOT, os.path.dirname(t)), exist_ok=True)
-            os.rename(full, os.path.join(ROOT, t))
-            log.append({'run': run, 'tijd': datetime.datetime.now().isoformat(timespec='seconds'),
-                        'oud pad': os.path.relpath(full, ROOT), 'nieuw pad': t, 'reden': 'lege map'})
-    write_log(log)
-    print(f'{sum(stats.values())} verwerkt {dict(stats)}. Run-id: {run}')
+    with veilig(LOG, newline='', encoding='utf-8-sig') as f:
+        w = csv.DictWriter(f, fieldnames=['run', 'tijd', 'oud pad', 'nieuw pad', 'reden'], delimiter=';')
+        w.writeheader()
+        w.writerows(rows)
 
 
 def undo(run=None):
@@ -922,23 +562,24 @@ def undo(run=None):
     if not log:
         print('leeg log')
         return
+    # rows the app already moved back (an undo-<run> row from their new path); a half-undone run keeps the rest
+    al_terug = {(r['run'][len('undo-'):], r['oud pad']) for r in log if r['run'].startswith('undo-')}
+    open_ = lambda r: not r['run'].startswith('undo-') and (r['run'], r['nieuw pad']) not in al_terug
     if not run:
-        # laatste run die zelf geen undo is en die nog niet door de app is teruggezet
-        al_terug = {r['run'][len('undo-'):] for r in log if r['run'].startswith('undo-')}
-        kandidaten = [r['run'] for r in log if not r['run'].startswith('undo-') and r['run'] not in al_terug]
+        kandidaten = [r['run'] for r in log if open_(r)]
         if not kandidaten:
             print('niets om terug te zetten'); return
         run = kandidaten[-1]
-    elif any(r['run'] == 'undo-' + run for r in log):
-        print(f'run {run} is al teruggezet in de app (undo-{run}) - niets gedaan'); return
-    todo = [r for r in log if r['run'] == run]
+    todo = [r for r in log if r['run'] == run and (run.startswith('undo-') or open_(r))]   # named undo- run: redo it
+    if not todo:
+        print(f'run {run}: niets meer terug te zetten (onbekend of al teruggezet)'); return
     done, n = set(), 0
-    for i, r in reversed(list(enumerate(todo))):
+    for r in reversed(todo):
         src = os.path.join(ROOT, r['nieuw pad'])
         dst = os.path.join(ROOT, r['oud pad'])
         if r['reden'] == 'lege map':
             os.makedirs(dst, exist_ok=True)
-            done.add(i)
+            done.add(id(r))
             continue
         if not os.path.exists(src):
             print('niet gevonden', r['nieuw pad'])
@@ -950,15 +591,14 @@ def undo(run=None):
         for poging in range(3):
             try:
                 os.rename(src, dst)
-                done.add(i)
+                done.add(id(r))
                 n += 1
                 break
             except OSError as e:
                 if poging == 2:
                     print('MISLUKT', r['nieuw pad'], e)
                 time.sleep(1)
-    keep = [r for r in log if r['run'] != run] + [r for i, r in enumerate(todo) if i not in done]
-    write_log(keep)
+    write_log([r for r in log if id(r) not in done])
     left = len(todo) - len(done)
     print(f'{n} bestanden teruggezet (run {run})' + (f' - {left} niet gelukt, staan nog in het log' if left else ''))
 
@@ -977,21 +617,12 @@ if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else ''
     if cmd == 'analyse':
         analyse()
-    elif cmd == 'verplaats':
-        verplaats(sys.argv[2], proef='--proef' in sys.argv)
     elif cmd == 'leer':
         leer()
     elif cmd == 'mappen':
         mappen()
     elif cmd == 'undo':
         undo(sys.argv[2] if len(sys.argv) > 2 else None)
-    elif cmd == 'ronde':
-        ronde(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3].isdigit() else 40,
-              proef='--proef' in sys.argv)
-    elif cmd == 'kaart':
-        kaart()
-    elif cmd == 'luister':
-        luister(proef='--proef' in sys.argv)
     elif cmd == 'runs':
         runs()
     else:

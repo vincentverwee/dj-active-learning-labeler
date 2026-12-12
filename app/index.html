@@ -370,7 +370,10 @@ async function freeName(d, name) {  // "a.mp3", "a (2).mp3", "a (3).mp3", ...
   for (let k = 1; ; k++) { const n = k === 1 ? name : `${base} (${k})${ext}`; if (!await exists(d, n)) return n; }
 }
 // Append rows without rewriting what's there; header + BOM only for a new file.
-async function appendCSV(path, head, rows) {
+// One append at a time: two writers that start from the same file size lose or double a row (fast keys in Compare).
+let appendQ = Promise.resolve();
+const appendCSV = (...a) => (appendQ = appendQ.catch(() => {}).then(() => appendNow(...a)));
+async function appendNow(path, head, rows) {
   if (!rows.length) return;
   const [d, n] = split(path), h = await (await dirAt(d, true)).getFileHandle(n, { create: true }), f = await h.getFile();
   const pre = !f.size ? '\uFEFF' + head.join(';') + '\r\n' : /\n$/.test(await f.slice(-1).text()) ? '' : '\r\n';
@@ -519,8 +522,8 @@ async function applyMarks() {
 }
 let undoArmed = null;
 $('undo').onclick = async () => {  // two clicks instead of a confirm() dialog
-  const log = parseCSV(await readText(LOGF) || ''), undone = new Set(log.filter(r => r.run.startsWith('undo-app-')).map(r => r.run.slice(5)));
-  const run = [...new Set(log.map(r => r.run))].filter(r => r.startsWith('app-') && !undone.has(r)).at(-1);
+  const log = parseCSV(await readText(LOGF) || ''), left = notUndone(log);
+  const run = log.filter(r => r.run.startsWith('app-') && left(r)).at(-1)?.run;  // a half-undone batch stays the last one
   if (!run) return status('No app batch to undo.');
   if (undoArmed !== run) {
     undoArmed = run; $('undo').textContent = `Click again: undo ${run}`;
@@ -529,12 +532,18 @@ $('undo').onclick = async () => {  // two clicks instead of a confirm() dialog
   undoArmed = null; $('undo').textContent = 'Undo last batch';
   await undoRun(run, log);
 };
+// rows of a batch not moved back yet: an undo row runs from the batch row's new path ('oud pad' of the undo row)
+function notUndone(log) {
+  const back = new Set(log.filter(r => r.run.startsWith('undo-')).map(r => r.run.slice(5) + '\n' + r['oud pad']));
+  return r => !back.has(r.run + '\n' + r['nieuw pad']);
+}
 async function undoRun(run, log) {
   if (busy) return;
   setBusy(true); $('summary').hidden = true;
   let n = 0; const errs = [];
   try {
-    for (const r of log.filter(r => r.run === run).reverse()) {
+    const left = notUndone(log);
+    for (const r of log.filter(r => r.run === run && left(r)).reverse()) {  // a retry only moves what is left
       try {
         const [d, name] = split(r['oud pad']);
         await moveFile(r['nieuw pad'], d, name, true);
@@ -1554,6 +1563,10 @@ async function selftest() {
     ok(await has('03 Techno/3 Piek & Hard/A - One.mp3') && await has('12 Reggae & Dub/C - Three.mp3'), tag + 'collision files untouched');
     ok(parseCSV(await readText(LOGF)).filter(r => r.run === 'undo-' + app[0].run).length === 2, tag + 'undo logged');
     ok(lib.tracks.find(t => t.id === 1).niveau === '2' && inbox.tracks.length === 1, tag + 'data back after undo');
+    const again = await undoRun(app[0].run, parseCSV(await readText(LOGF)));  // rows already moved back are skipped, not retried
+    ok(again.n === 0 && !again.errs.length, tag + 'undo again moves nothing ' + JSON.stringify(again));
+    await Promise.all(['A', 'B', 'same'].map(result => appendCSV('race.csv', VERG_HEAD, [{ result }])));  // fast keys: no row lost
+    ok(parseCSV(await readText('race.csv')).map(r => r.result).join() === 'A,B,same', tag + 'appends one at a time');
     // retest: a blind answer goes to consistentie.csv, makes no mark and moves nothing
     const rt = lib.tracks.find(t => t.id === 2); let got;
     openLabeler($('trLabel'), { t: rt, cur: null, sug: null, noMark: true, onDone: m => got = m });

@@ -89,6 +89,16 @@ class Helpers(unittest.TestCase):
         self.assertEqual(parse_naam('Kesha - Die Young - 01 - Die Young')[0]['title'], 'Die Young')
         self.assertEqual(parse_naam('Brick - Bloodsport - 01 Bloodsport')[0]['title'], 'Bloodsport')
         self.assertEqual(parse_naam('A - Locked On - 2 Step Mix')[0]['title'], 'Locked On')
+        p = parse_naam('Various - Acid Pirate 02 - A2 - Skry - Acidust')[0]
+        self.assertEqual((p['artist'], p['title']), ('Skry', 'Acidust'))
+        p = parse_naam('Jacidorex - Neoacid 06 - B1 - Trave')[0]
+        self.assertEqual((p['artist'], p['title']), ('Jacidorex', 'Trave'))
+        self.assertEqual(parse_naam('St Germain - Boulevard 1+3 - 01 - Deep in It')[0]['title'], 'Deep in It')
+        self.assertEqual(parse_naam('Leftfield - Leftism - 10 - Open Up')[0]['title'], 'Open Up')
+        p = parse_naam('Premiere - FANTASM - PLACE ON FIRE [RCKLSS017]')[0]
+        self.assertEqual((p['artist'], p['title']), ('FANTASM', 'PLACE ON FIRE'))
+        self.assertEqual(parse_naam("PREMIERE Jonathan Ross - Fallin'")[0]['artist'], 'Jonathan Ross')
+        self.assertEqual(parse_naam('Premiere - Hold On')[0]['artist'], 'Premiere')  # a real artist name stays
         self.assertGreaterEqual(s("Fjaak - It's Time Again (Orig. Mix) (Clean)", 5.0,
                                   cand("It's Time Again", ['FJAAK'], 300)), MATCH)
 
@@ -203,6 +213,27 @@ class RateLimits(unittest.TestCase):
             p = json.load(f)
         self.assertEqual(p['reason'], 'QUOTA_EXCEEDED')
         self.assertAlmostEqual(p['until'], time.time() + 3600, delta=5)
+
+
+class Adopt(unittest.TestCase):
+    def test_hand_made_dj_playlist_left_alone(self):
+        """playlists.json lost: the genre playlist is adopted, a hand-made 'DJ · ...' one is never emptied"""
+        from spotify_sync import sync_playlists
+        sp = mock.MagicMock()
+        sp.me.return_value = {'id': 'me'}
+        sp.current_user_playlists.return_value = {'next': None, 'items': [
+            {'id': 'g', 'name': 'DJ · 03 Techno', 'owner': {'id': 'me'}},
+            {'id': 'h', 'name': 'DJ · Warmup Friday', 'owner': {'id': 'me'}}]}
+        sp.playlist_items.return_value = {'next': None, 'items': [{'track': {'uri': 'spotify:track:old'}}]}
+        a = mock.Mock(only=None, prune=False)
+        t = {'pad': '03 Techno/2 Driving/A - B.mp3', 'naam': 'A - B', 'bpm': 130}
+        f_pl = os.path.join(tempfile.mkdtemp(), 'playlists.json')
+        count = sync_playlists(sp, a, [t], lambda pad: ('matched', 'spotify:track:new'), f_pl, dry=False)
+        touched = [c.args[0] for c in sp.playlist_replace_items.call_args_list]
+        self.assertEqual(touched, ['g'])
+        self.assertEqual((count['updated'], count['empty']), (1, 0))
+        with open(f_pl, encoding='utf-8') as f:
+            self.assertEqual(json.load(f), {'DJ · 03 Techno': 'g'})
 
 
 if __name__ == '__main__':

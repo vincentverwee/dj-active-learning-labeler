@@ -18,8 +18,7 @@ labels explain why each cluster forms.*
 
 > **Note:** script names, data files and comments are in Dutch. The main ones:
 > `maak` = make (write the app data), `leer` = learn (fingerprint the library),
-> `verplaats` = move, `onzeker` = unsure, `mappen` = folders, `ronde` = round,
-> `luister` = listen, `bibliotheek` = library, `menselijke_labels` = human
+> `onzeker` = unsure, `mappen` = folders, `bibliotheek` = library, `menselijke_labels` = human
 > labels, `vergelijkingen` = comparisons, `keuzes` = choices, `niveau` = energy
 > level, `twijfel` = doubt, `voorstel` = suggestion, `eigen` = own (I labeled
 > it), `KLAAR` = done.
@@ -263,8 +262,8 @@ and these Essentia models in a `fingerprints/` folder next to the script:
 | `python sorteer.py runs` / `undo [run-id]` | list runs / put a run back |
 | `python appdata.py maak [keuzes.csv]` | write the app data (`_app/bibliotheek.json`, `_app/inbox.json`) |
 
-Older commands from before the app (`verplaats`, `ronde`, `kaart`, `luister`)
-still exist, but the app now does the moving and labeling.
+The older commands from before the app (`verplaats`, `ronde`, `kaart`, `luister`)
+are gone: the app now does the moving and labeling. `sorteer-oud.py` keeps the first version.
 
 ## License
 

@@ -86,8 +86,17 @@ def parse_naam(naam, artiest='', titel=''):
         naam = re.sub(r'^\d{1,2}(-\d{1,2})?\.?\s+', '', naam)  # '01 360', '1-06 Killshot'
         t, mix = split_title(naam)
         return [{'artist': None, 'title': t, 'mix': mix}]
+    naam = re.sub(r'^(premiere|exclusive)\b\s*[-:]?\s*(?=.+ - )', '', naam, flags=re.I)  # 'PREMIERE - A - T'
+    segs = naam.split(' - ')
+    for i in range(2, len(segs)):  # 'Artist - Album - 03 - Title', '... - A2 - Title', '... - 01 Title'
+        m = re.match(r'^(?:[A-D]\d|\d{1,2})$', segs[i]) or re.match(r'^\d{2}\s+(?=\D)', segs[i])
+        if m:
+            rest = [x for x in [segs[i][m.end():].strip()] + segs[i + 1:] if x]
+            if rest:  # 'Various - Album - A2 - Artist - Title': the artist comes after the number
+                various = segs[0].strip().lower() in ('various', 'various artists', 'va') and len(rest) > 1
+                naam = ' - '.join(rest if various else [segs[0]] + rest)
+            break
     a, t = naam.split(' - ', 1)
-    t = re.sub(r'^.*\s-\s0\d(\s-\s|\s+)(?=\D)', '', t)  # 'Album - 03 - Title', 'Album - 01 Title' (not '- 2 Step')
     out = []
     pairs = ((a, t), (t, a))
     if BRACKETS.search(a) and not BRACKETS.search(t):
@@ -351,7 +360,7 @@ def sync_playlists(sp, a, tracks, status, f_pl, dry):
     known = load_json(f_pl, {})                      # name -> id
     known = {n: i for n, i in known.items() if i in live}  # deleted by hand: recreate if needed
     for pid, n in live.items():
-        if n.startswith(PREFIX) and n not in known:  # adopt ours if playlists.json was lost
+        if n in want and n not in known:  # adopt ours if playlists.json was lost; never a hand-made 'DJ · ...' list
             known[n] = pid
     known_ids = set(known.values())
     mine = lambda n: in_only(n[len(PREFIX):], a.only)

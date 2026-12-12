@@ -39,29 +39,43 @@ def _duur(paths):
                 c[p] = round(float(o.strip()) / 60, 1)
             except Exception:
                 c[p] = None
-    json.dump(c, open(DUUR, 'w'))
+    with S.veilig(DUUR) as f:
+        json.dump(c, f)
     return c
 
 
 
 def _tags(paths):
-    """artiest/titel uit de bestandstags (ffprobe), gecachet in fingerprints/tags.json."""
+    """artiest/titel/bpm uit de bestandstags (ffprobe), gecachet in fingerprints/tags.json."""
     c = json.load(open(TAGS, encoding='utf-8')) if os.path.exists(TAGS) else {}
     nieuw = 0
     for p in paths:
-        if p in c:
+        if 'bpm' in c.get(p, {}):                    # entries from before bpm was cached: probed once more
             continue
         try:
             o = subprocess.run(['ffprobe', '-v', 'quiet', '-print_format', 'json', '-show_entries', 'format_tags',
                                 os.path.join(S.ROOT, p)], capture_output=True, text=True, timeout=20).stdout
             t = {k.lower(): v for k, v in (json.loads(o).get('format', {}).get('tags') or {}).items()}
-            c[p] = {'artiest': (t.get('artist') or '').strip(), 'titel': (t.get('title') or '').strip()}
+            c[p] = {'artiest': (t.get('artist') or '').strip(), 'titel': (t.get('title') or '').strip(),
+                    'bpm': _bpm(t.get('tbpm') or t.get('bpm'))}
         except Exception:
-            c[p] = {'artiest': '', 'titel': ''}
+            c[p] = {'artiest': '', 'titel': '', 'bpm': None}
         nieuw += 1
     if nieuw:
-        json.dump(c, open(TAGS, 'w', encoding='utf-8'), ensure_ascii=False)
+        with S.veilig(TAGS, encoding='utf-8') as f:
+            json.dump(c, f, ensure_ascii=False)
     return c
+
+
+def _bpm(s):
+    """BPM-tag als getal; leeg, onleesbaar of < 40 (zoals analyse) -> None"""
+    try:
+        return float(s) if float(s) >= 40 else None
+    except (TypeError, ValueError):
+        return None
+
+
+assert _bpm('128.00') == 128 and _bpm('0') is None and _bpm(None) is None and _bpm('x') is None
 
 def _niveau_kans(g, v, tm):
     if g not in tm:
@@ -175,8 +189,8 @@ def maak(keuzefile=None):
     for i, (p, g, t) in enumerate(L):
         v = lib[p]; pr, top = S.guess(v, G, gm, tm); nk = _niveau_kans(g, v, tm)
         sim = Zn[:nb] @ Zn[i]; sim[i] = -9
-        bpm = BPM.get(p) or _zoek(BPM, p, terug)
         tg = tags.get(p) or {}
+        bpm = BPM.get(p) or _zoek(BPM, p, terug) or tg.get('bpm')   # tag: tracks energie_features.py never saw
         tracks.append({'id': i, 'pad': p, 'naam': naam(p), 'artiest': tg.get('artiest', ''), 'titel': tg.get('titel', ''),
                        'genre': g, 'niveau': t[:1],
                        'x': round(float(xy[i, 0]), 1), 'y': round(float(xy[i, 1]), 1),
