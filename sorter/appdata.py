@@ -93,6 +93,10 @@ def naam_voorstel(pad, artiest, titel):
         n = f'{artiest.strip()} - {titel.strip()}'
     else:
         n = os.path.splitext(S.clean(base, artiest))[0]
+    a = artiest.strip()
+    if a and n.lower().endswith(' - ' + a.lower()) and not n.lower().startswith(a.lower()):   # 'Title - Artist'
+        n = a + ' - ' + n[:-len(a) - 3]
+    n = re.sub(r'\s+/\s+', ' + ', n)                                           # mix segment 'Roses / Children' ('/' can't be in a file name)
     n = re.sub(r'\s+-\s+\d{1,2}[AB]\s+-\s+\d{2,3}(\.\d+)?$', '', n)      # " - 12A - 145"
     n = re.sub(r'^\d{1,2}[AB]\s+-\s+\d{2,3}\s+-\s+', '', n)              # "5B - 158 - "
     n = re.sub(r'\)\s+\d{1,2}[AB]\s+\d{2,3}$', ')', n)                         # ") 9A 133" (toonsoort + BPM)
@@ -101,6 +105,8 @@ def naam_voorstel(pad, artiest, titel):
     n = re.sub(r'[\\/:*?"<>|]', '', n).strip()
     return n + ext
 
+assert naam_voorstel('00 Inbox/22. X.mp3', 'De-Phazz & Robert Miles', 'Roses / Children (Dream Version)') == 'De-Phazz & Robert Miles - Roses + Children (Dream Version).mp3'
+assert naam_voorstel('00 Inbox/Song (Mix) - Kerri Chandler.mp3', 'Kerri Chandler', 'Song') == 'Kerri Chandler - Song (Mix).mp3'
 def _top(d, n):
     return [[str(k)[:n], round(float(d[k]), 3)] for k in sorted(d, key=d.get, reverse=True)] if d else []
 
