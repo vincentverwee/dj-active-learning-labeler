@@ -256,11 +256,14 @@ def _compute(todo, store, fp, on_meta=None):
             if vec is not None:
                 store[rel] = vec
             else:
-                print('probleem:', rel, '-', err)
+                print('\nprobleem:', rel, '-', err)
             if on_meta:
                 on_meta(rel, meta, vec is not None)
+            bar = '#' * (20 * n // len(todo))
+            print(f'\r  [{bar:<20}] {n}/{len(todo)}  {os.path.basename(rel)[:45]:<45}', end='', flush=True)
             if time.time() - t0 > BUDGET:
                 break
+        print()
     _save(store, fp)
     return len(todo) - n
 

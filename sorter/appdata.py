@@ -157,8 +157,10 @@ def maak(keuzefile=None):
     from sklearn.preprocessing import StandardScaler
     from sklearn.decomposition import PCA
     from sklearn.manifold import TSNE
+    print('[1/4] verplaatste tracks koppelen...', flush=True)
     while S.leer(quiet=True):            # verplaatste tracks eerst opnieuw koppelen
         pass
+    print('[2/4] model trainen...', flush=True)
     G, gm, tm = S._model()
     oof = S.oof()
     lib = S._load(S.LIB_FP); mens = S.mens_labels(); terug = _terug()
@@ -182,6 +184,7 @@ def maak(keuzefile=None):
         for r in csv.reader(open(keuzefile, encoding='utf-8'), delimiter=';'):
             if r and r[0] != 'pad':
                 keuze[r[0]] = S.resolve(r[1].strip(), G) or r[1].strip()
+    print('[3/4] Compare-scores en kaart...', flush=True)
     vg = V.run(G, L, lambda p: lib[p], oof, tm, {a['pad']: inb[a['pad']] for a in an})   # Compare mode
     X = np.stack([lib[p] for p, _, _ in L] + [inb[a['pad']] for a in an])
     Zp = PCA(50, random_state=0).fit_transform(StandardScaler().fit_transform(X))
@@ -191,6 +194,7 @@ def maak(keuzefile=None):
     duur = _duur([p for p, _, _ in L]); tags = _tags([p for p, _, _ in L])
     naam = lambda p: os.path.splitext(os.path.basename(p))[0]
     genres = {k: {'pad': v[0], 'niveaus': v[1]} for k, v in G.items()}
+    print('[4/4] app-bestanden schrijven...', flush=True)
     tracks = []
     for i, (p, g, t) in enumerate(L):
         v = lib[p]; pr, top = S.guess(v, G, gm, tm); nk = _niveau_kans(g, v, tm)
