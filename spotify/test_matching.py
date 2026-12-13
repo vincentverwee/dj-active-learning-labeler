@@ -134,6 +134,12 @@ class Helpers(unittest.TestCase):
 
 
 class GenrePlaylists(unittest.TestCase):
+    def test_playlist_uris_reads_new_and_old_field(self):
+        import spotify_sync as S
+        sp = mock.Mock()
+        sp.playlist_items.return_value = {'items': [{'item': {'uri': 'a'}}, {'track': {'uri': 'b'}}, {'item': None}, {}], 'next': None}
+        self.assertEqual(S.playlist_uris(sp, 'p'), ['a', 'b'])
+
     def test_one_playlist_per_genre(self):
         import argparse, io, contextlib, spotify_sync as S
         sp = mock.Mock()

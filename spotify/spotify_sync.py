@@ -329,9 +329,10 @@ def my_playlists(sp, me):
 
 
 def playlist_uris(sp, pid):
-    out, page = [], sp.playlist_items(pid, fields='items(track(uri)),next', limit=100)
+    out, page = [], sp.playlist_items(pid, fields='items(item(uri),track(uri)),next', limit=100)
     while page:
-        out += [i['track']['uri'] for i in page['items'] if i.get('track')]
+        # Spotify renamed 'track' to 'item' in 2026: with only 'track' every playlist read as empty
+        out += [t['uri'] for t in (i.get('item') or i.get('track') for i in page['items']) if t and t.get('uri')]
         page = sp.next(page) if page['next'] else None
     return out
 
