@@ -88,6 +88,10 @@ def clean(fn, artist=''):
     n = re.sub(r'\s*-\s*\d{3}\s*kbps$', '', n, flags=re.I)   # YouTube rip '- 320 kbps': before the '- 01 -' rules eat it
     n = re.sub(r'^\[\d{1,3}\]\s*', '', n)
     n = re.sub(r'^\d{1,2}-\d{1,3}\s+', '', n)
+    n = re.sub(r'\s+-\s+-\s+', ' - ', n)  # 'Artist - - Title'
+    n = re.sub(r'^.+?\bCD ?\d+ - \d{1,3} - (.+ - .+)$', r'\1', n)  # 'Compilation CD1 - 7 - Artist - Title'
+    n = re.sub(r'^.+?\bCD ?\d+ - \d{1,3} - (.+)$', r'\1', n)  # 'Compilation CD1 - 7 - Title' : artist tag added below
+    n = re.sub(r'^Dj\b', 'DJ', n)
     n = re.sub(r'^(.+?) - .+? \d{1,3} - (.+)$', r'\1 - \2', n)
     n = re.sub(r'^(.+?) -\d+- (.+)$', r'\1 - \2', n)
     n = re.sub(r'^(.+?) - [^-]+? - \d{1,3} - (.+)$', r'\1 - \2', n)
