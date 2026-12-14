@@ -4,7 +4,7 @@ A sorter that learns how I file my DJ library by ear, and only asks me about
 the tracks it isn't sure of.
 
 **What this shows.** End-to-end machine learning on real, messy data (my own
-DJ library of 1,676 tracks): audio embeddings, a scikit-learn classifier and a
+DJ library of 2,296 tracks): audio embeddings, a scikit-learn classifier and a
 human-in-the-loop labeling app. Honest evaluation: song-grouped
 cross-validation, a frozen test set and decision rules fixed in advance. Along
 the way I found and fixed a data artifact and a label-leakage problem.
@@ -12,7 +12,7 @@ Stack: Python, scikit-learn, vanilla JavaScript.
 
 ![Labelled map of my DJ library](docs/img/library-map-labeled.png)
 
-*1,676 tracks from my DJ library, placed by their audio fingerprint (musicnn +
+*1,893 tracks from my DJ library (DJ sets left out), placed by their audio fingerprint (musicnn +
 Discogs-EffNet, t-SNE) and coloured by the folder I sorted them into. The
 labels explain why each cluster forms.*
 
@@ -27,16 +27,16 @@ labels explain why each cluster forms.*
 
 | What | Result |
 |---|---|
-| Genre, 5-fold cross-validation grouped by song, 1,676 tracks | **71%** (plain folds: 72.8%) |
-| Energy level, scored only on my own 484 labels, song-grouped CV | **65%** vs 54% for always guessing the most common level |
+| Genre, 5-fold cross-validation grouped by song, 1,839 tracks | **73%** (plain folds, whole library: 76.1%) |
+| Energy level, scored only on my own 756 labels, song-grouped CV | **62%** vs 56% for always guessing the most common level |
 | Energy level, frozen test set of 60 own labels (never trained on) | **60%** (36/60) vs 38% (23/60) for the most common level |
 | What did not work | 18 measured audio features, a drop fingerprint and structure features: none beat the current energy model (best +0.5 pts, ahead in only 11 of 25 folds) |
 
-*Note on numbers that differ between sections:* the older genre figures (72.8%,
+*Note on numbers that differ between sections:* the map and confusion matrix (76.1%,
 Acid → Techno 47%) use plain folds on the whole library; the model check
-(71%, Acid → Techno 58%) uses song-grouped folds and leaves out the test set.
-The energy baseline is 49%, 54% or 38% because each test scores a different set
-of tracks (69 labels, 484 labels, 60 test-set tracks). Details:
+(73%, Acid → Techno 44%) uses song-grouped folds and leaves out the test set.
+The energy baseline is 49%, 56% or 38% because each test scores a different set
+of tracks (69 labels, 756 labels, 60 test-set tracks). Details:
 [docs/results.md](docs/results.md) and
 [docs/energy-study.md](docs/energy-study.md).
 

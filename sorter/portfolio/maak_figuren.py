@@ -10,7 +10,9 @@ from sklearn.manifold import TSNE
 from sklearn.model_selection import cross_val_predict, StratifiedKFold
 from sklearn.metrics import confusion_matrix, accuracy_score
 G=S.genres(); lib=S._load(S.LIB_FP)
-rows=[(p,*S.label(p,G)) for p in lib]; rows=[r for r in rows if r[1] and r[1] in G and not r[1].startswith('11')]  # Sets = op lengte, niet op geluid
+top=lambda g: g.split('-')[0] if g.split('-')[0] in G else g   # sub-map (02-Vinyl Classics, 09-Ravermeister) telt bij zijn genre
+rows=[(p,*S.label(p,G)) for p in lib if not any(f'/{d}/' in p for d in S.NIET_TRAINEN)]  # DULCI: model traint er ook niet op
+rows=[(p,top(g),t) for p,g,t in rows if g and g in G and not g.startswith('11')]  # Sets = op lengte, niet op geluid
 X=np.stack([lib[p] for p,_,_ in rows]); y=np.array([g for _,g,_ in rows])
 NAMES={'01-Feest':'Feest','01-Meezingers':'Meezingers','01-Remixes':'Remixes','02':'House','03':'Techno','04':'Hardgroove','05':'Acid','06':'Trance','07':'UK Garage','07b':'Bassline','08':'Eurodance','09':'90s Rave','10':'Leftfield','11':'Sets','12':'Reggae & Dub','13':'Downtempo','14':'Drum & Bass'}
 order=[c for c in NAMES if c in set(y)]

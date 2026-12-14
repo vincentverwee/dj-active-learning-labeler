@@ -18,14 +18,14 @@ def core(g, r=6):
 # (genre waar de pijl naar wijst, tekstpositie, uitleg)
 LABELS=[
  ('03', (-75, 50), 'TECHNO\ndriving 4/4 kick, little melody'),
- ('05', (-75, 36), 'ACID sits inside Techno:\nsame drums, the model hears\nthe kick more than the 303'),
+ ('05', (-75, 18), 'ACID sits inside Techno:\nsame drums, the model hears\nthe kick more than the 303'),
  ('04', ( 45, 50), 'HARDGROOVE next to Techno:\nfast, percussive, looped'),
- ('06', (-75, 18), 'TRANCE: long builds, big synth leads.\nTight group = modern uplifting\nExtended Mixes (FSOE, Black Hole);\nolder trance spreads through the middle'),
+ ('06', (-75, 36), 'TRANCE: long builds, big synth leads.\nTight group = modern uplifting\nExtended Mixes (FSOE, Black Hole);\nolder trance spreads through the middle'),
  ('09', (-75, 4),  '90s RAVE next to Trance:\nthe classics are its roots'),
  ('08', ( 45, 30), 'PARTY ZONE: Eurodance + Remixes\nmixed together. These folders\nmean a moment in the night,\nnot one sound'),
  ('07', ( 45, 6),  'UK GARAGE + BASSLINE\none cluster: same 2-step swing,\nbassline = heavier bass'),
- ('02', (-75,-21), 'HOUSE\nthe broad band in the middle,\ntouching almost everything'),
- ('14', (-75,-8),  'DRUM & BASS: fast breakbeats,\nits own small corner'),
+ ('02', (-75,-8),  'HOUSE\nthe broad band in the middle,\ntouching almost everything'),
+ ('14', (-75,-21), 'DRUM & BASS: fast breakbeats,\nits own small corner'),
  ('01-Feest', ( 45,-16), 'FEEST between House and\nMeezingers: club tracks that\neveryone knows'),
  ('01-Meezingers', ( 45,-34), 'MEEZINGERS\nvocal pop songs: verse,\nchorus, the model hears "song"'),
  ('13', (-75,-36), 'DOWNTEMPO\nslow and atmospheric'),
