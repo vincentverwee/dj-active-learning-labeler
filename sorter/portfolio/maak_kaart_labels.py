@@ -25,7 +25,7 @@ LABELS=[
  ('08', ( 45, 30), 'PARTY ZONE: Eurodance + Remixes\nmixed together. These folders\nmean a moment in the night,\nnot one sound'),
  ('07', ( 45, 6),  'UK GARAGE + BASSLINE\none cluster: same 2-step swing,\nbassline = heavier bass'),
  ('02', (-75,-8),  'HOUSE\nthe broad band in the middle,\ntouching almost everything'),
- ('14', (-75,-21), 'DRUM & BASS: fast breakbeats,\nits own small corner'),
+ ('14', (-75,-21), 'DRUM & BASS: fast breakbeats,\na cluster of its own'),
  ('01-Feest', ( 45,-16), 'FEEST between House and\nMeezingers: club tracks that\neveryone knows'),
  ('01-Meezingers', ( 45,-34), 'MEEZINGERS\nvocal pop songs: verse,\nchorus, the model hears "song"'),
  ('13', (-75,-36), 'DOWNTEMPO\nslow and atmospheric'),
