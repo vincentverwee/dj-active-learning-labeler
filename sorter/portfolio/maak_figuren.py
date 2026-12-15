@@ -18,7 +18,7 @@ NAMES={'01-Feest':'Feest','01-Meezingers':'Meezingers','01-Remixes':'Remixes','0
 order=[c for c in NAMES if c in set(y)]
 cnt={c:(y==c).sum() for c in order}
 keep=np.isin(y,[c for c in order if cnt[c]>=5]); X,y=X[keep],y[keep]; order=[c for c in order if cnt[c]>=5]
-COL={'01-Feest':'#f4a261','01-Meezingers':'#e9c46a','01-Remixes':'#e76f51','02':'#d62828','03':'#adb5bd','04':'#c77dff','05':'#8ac926','06':'#4cc9f0','07':'#ff006e','07b':'#b5179e','08':'#ffbe0b','09':'#3a86ff','10':'#2a9d8f','11':'#999999','12':'#588157','13':'#90be6d','14':'#00b4d8'}
+COL={'01-Feest':'#f4a261','01-Meezingers':'#e9c46a','01-Remixes':'#e76f51','02':'#d62828','03':'#adb5bd','04':'#c77dff','05':'#8ac926','06':'#4cc9f0','07':'#ff006e','07b':'#b5179e','08':'#ffbe0b','09':'#3a86ff','10':'#2a9d8f','11':'#999999','12':'#588157','13':'#90be6d','14':'#80ffdb'}
 print('tracks',len(y))
 # 1. kaart
 Z=TSNE(2,perplexity=35,init='pca',random_state=0).fit_transform(PCA(50,random_state=0).fit_transform(StandardScaler().fit_transform(X)))

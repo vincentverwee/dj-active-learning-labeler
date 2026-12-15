@@ -10,7 +10,7 @@ NAMES={'01-Feest':'Feest','01-Meezingers':'Meezingers','01-Remixes':'Remixes','0
  '10':'Leftfield','12':'Reggae & Dub','13':'Downtempo','14':'Drum & Bass'}
 COL={'01-Feest':'#f4a261','01-Meezingers':'#e9c46a','01-Remixes':'#e76f51','02':'#d62828','03':'#adb5bd',
  '04':'#c77dff','05':'#8ac926','06':'#4cc9f0','07':'#ff006e','07b':'#b5179e','08':'#ffbe0b','09':'#3a86ff',
- '10':'#2a9d8f','12':'#588157','13':'#90be6d','14':'#00b4d8'}
+ '10':'#2a9d8f','12':'#588157','13':'#90be6d','14':'#80ffdb'}
 def core(g, r=6):
     """Dichtste plek van een genre: het punt met de meeste buren van hetzelfde genre."""
     m=np.where(y==g)[0]; t=cKDTree(Z[m])

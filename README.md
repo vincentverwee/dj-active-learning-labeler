@@ -4,7 +4,7 @@ A sorter that learns how I file my DJ library by ear, and only asks me about
 the tracks it isn't sure of.
 
 **What this shows.** End-to-end machine learning on real, messy data (my own
-DJ library of 2,296 tracks): audio embeddings, a scikit-learn classifier and a
+DJ library of 2,325 tracks): audio embeddings, a scikit-learn classifier and a
 human-in-the-loop labeling app. Honest evaluation: song-grouped
 cross-validation, a frozen test set and decision rules fixed in advance. Along
 the way I found and fixed a data artifact and a label-leakage problem.
@@ -12,7 +12,7 @@ Stack: Python, scikit-learn, vanilla JavaScript.
 
 ![Labelled map of my DJ library](docs/img/library-map-labeled.png)
 
-*1,893 tracks from my DJ library (DJ sets left out), placed by their audio fingerprint (musicnn +
+*1,929 tracks from my DJ library (DJ sets left out), placed by their audio fingerprint (musicnn +
 Discogs-EffNet, t-SNE) and coloured by the folder I sorted them into. The
 labels explain why each cluster forms.*
 
@@ -27,16 +27,16 @@ labels explain why each cluster forms.*
 
 | What | Result |
 |---|---|
-| Genre, 5-fold cross-validation grouped by song, 1,839 tracks | **73%** (plain folds, whole library: 76.1%) |
-| Energy level, scored only on my own 756 labels, song-grouped CV | **62%** vs 56% for always guessing the most common level |
+| Genre, 5-fold cross-validation grouped by song, 1,875 tracks | **74%** (plain folds, whole library: 76.7%) |
+| Energy level, scored only on my own 757 labels, song-grouped CV | **62%** vs 56% for always guessing the most common level |
 | Energy level, frozen test set of 60 own labels (never trained on) | **60%** (36/60) vs 38% (23/60) for the most common level |
 | What did not work | 18 measured audio features, a drop fingerprint and structure features: none beat the current energy model (best +0.5 pts, ahead in only 11 of 25 folds) |
 
-*Note on numbers that differ between sections:* the map and confusion matrix (76.1%,
-Acid → Techno 47%) use plain folds on the whole library; the model check
-(73%, Acid → Techno 44%) uses song-grouped folds and leaves out the test set.
+*Note on numbers that differ between sections:* the map and confusion matrix (76.7%,
+Acid → Techno 50%) use plain folds on the whole library; the model check
+(74%, Acid → Techno 44%) uses song-grouped folds and leaves out the test set.
 The energy baseline is 49%, 56% or 38% because each test scores a different set
-of tracks (69 labels, 756 labels, 60 test-set tracks). Details:
+of tracks (69 labels, 757 labels, 60 test-set tracks). Details:
 [docs/results.md](docs/results.md) and
 [docs/energy-study.md](docs/energy-study.md).
 
@@ -101,7 +101,7 @@ flowchart LR
     APP -. "my labels count 5x in training" .-> CLF
 ```
 
-I have about 1,600 DJ tracks, sorted by ear into genre folders (House, Techno,
+I have about 2,300 DJ tracks, sorted by ear into genre folders (House, Techno,
 UK Garage, Downtempo, …). Most genres have energy subfolders, such as
 `1 Warm-up`, `2 Driving` and `3 Piek & Hard`. New downloads pile up in an inbox,
 and sorting them by hand is slow. The goal: a sorter that learns *my* taste from
@@ -166,9 +166,9 @@ or Edge (File System Access API).
 - **Fix the test before you look.** A frozen test set and rules decided in
   advance kept me honest: the PCA 8 setting that won the cross-validation sweep
   (68%) lost on the test set (55% vs 60%), so I kept the current model.
-- **Spend labels where the model is unsure.** The genre learning curve is
-  almost flat (+0.8% from 80% to 100% of the data), so more labels of the same
-  kind won't help. Targeted labels on doubtful tracks, and pair comparisons for
+- **Spend labels where the model is unsure.** The genre learning curve rises
+  only slowly (+1.1% from 80% to 100% of the data), so more labels of the same
+  kind help little. Targeted labels on doubtful tracks, and pair comparisons for
   energy, are where my listening time pays off.
 
 ## Spotify sync
@@ -186,7 +186,7 @@ overrides file. The match rate per genre is still to be measured.
 - Energy is more a sliding scale than three boxes; most energy errors are one
   level off.
 - My own labels are noisy too: some choices are "vibe".
-- Small classes (Leftfield 22 tracks, Acid 30) give unreliable per-class
+- Small classes (Leftfield 22 tracks, Acid 38) give unreliable per-class
   numbers.
 - Everything is measured on one library.
 

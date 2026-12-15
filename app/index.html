@@ -291,7 +291,7 @@ const PINNED = ['Brent Honey', 'Fake ID', 'Full Way Round (Ewan McVicar', 'Fen V
 // One colour per genre code, the same palette as the library map in the README (sorter/portfolio/maak_figuren.py).
 const FAMILY = { '01-Feest': '#f4a261', '01-Meezingers': '#e9c46a', '01-Remixes': '#e76f51', '01': '#f4a261', '02': '#d62828', '03': '#adb5bd',
                  '04': '#c77dff', '05': '#8ac926', '06': '#4cc9f0', '07': '#ff006e', '07b': '#b5179e', '08': '#ffbe0b', '09': '#3a86ff',
-                 '10': '#2a9d8f', '11': '#999999', '12': '#588157', '13': '#90be6d', '14': '#00b4d8' };
+                 '10': '#2a9d8f', '11': '#999999', '12': '#588157', '13': '#90be6d', '14': '#80ffdb' };
 const famCol = c => c === 'DEL' ? '#ef5350' : FAMILY[c] || FAMILY[String(c).split('-')[0]] || `hsl(${[...String(c)].reduce((h, x) => h * 31 + x.charCodeAt(0), 7) % 360} 55% 55%)`;
 const ECOL = { 1: '#4ea8de', 2: '#f4a261', 3: '#e5484d' }, ENAME = { 1: 'low', 2: 'mid', 3: 'peak' };
 
