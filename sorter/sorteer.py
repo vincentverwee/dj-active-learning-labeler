@@ -86,7 +86,7 @@ def clean(fn, artist=''):
     if m and ' ' not in n:
         n = (m.group(1) + ' - ' + m.group(2)).replace('_', ' ').title()
     n = re.sub(r'\s*-\s*\d{3}\s*kbps$', '', n, flags=re.I)   # YouTube rip '- 320 kbps': before the '- 01 -' rules eat it
-    n = re.sub(r'^\[\d{1,3}\]\s*', '', n)
+    n = re.sub(r'^\[\d{1,3}\]\s*(-\s*)?', '', n)  # '[01] ' and '[9] - 09 - '
     n = re.sub(r'^\d{1,2}-\d{1,3}\s+', '', n)
     n = re.sub(r'\s+-\s+-\s+', ' - ', n)  # 'Artist - - Title'
     n = re.sub(r'^.+?\bCD ?\d+ - \d{1,3} - (.+ - .+)$', r'\1', n)  # 'Compilation CD1 - 7 - Artist - Title'
@@ -99,6 +99,7 @@ def clean(fn, artist=''):
     # 'Artist - EP Name - 01 Title'; on a VA release the rest is 'Artist - Title' itself
     n = re.sub(r'^(.+?) - [^-]+? - \d{2,3}\s+(?=\D)(.+)$',  # 2+ digits: not '- 2 Step Mix'
                lambda m: m.group(2) if ' - ' in m.group(2) else m.group(1) + ' - ' + m.group(2), n)
+    n = re.sub(r'^(.+?) - \d{1,3} - (.+)$', r'\1 - \2', n)  # 'Artist - 01 - Title' (after the album rules above)
     n = re.sub(r'\s*\[[^\]\s]*[A-Z]{2,}\d{2,}[^\]\s]*\]', '', n)  # catalogue number '[†DK011†]'
     n = re.sub(r'-\d{3}k$', '', n)  # '-320k'
     for p in [r'\[\s*free[^\]]*\]', r'\[spotify-downloader\.com\]', r'-?\s*www\.[^\s]+',

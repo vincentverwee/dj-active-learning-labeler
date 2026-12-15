@@ -274,6 +274,7 @@
   <span data-in="labeler"><kbd>Enter</kbd> keep current / accept suggestion (Inbox)</span><span data-in="labeler"><kbd>M</kbd> take suggestion</span><span data-in="labeler"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> energy</span><span data-in="labeler"><kbd>G</kbd>/<kbd>/</kbd> genre search</span>
   <span data-in="labeler"><kbd>X</kbd> decide later (unmark)</span><span data-in="labeler"><kbd>V</kbd>/<kbd>Del</kbd> delete (DEL)</span><span data-in="labeler"><kbd>E</kbd> skip (Trainer, Inbox)</span><span data-in="labeler"><kbd>Backspace</kbd>/<kbd>A</kbd> back (Trainer)</span><span data-in="labeler"><kbd>Esc</kbd> close</span>
   <span data-in="compare"><kbd>←</kbd>/<kbd>Q</kbd> A · <kbd>→</kbd>/<kbd>D</kbd> B · <kbd>↓</kbd>/<kbd>S</kbd> about the same</span><span data-in="compare"><kbd>↑</kbd>/<kbd>Z</kbd> flip A/B</span><span data-in="compare"><kbd>E</kbd> skip</span><span data-in="compare"><kbd>Backspace</kbd>/<kbd>A</kbd> undo last answer</span>
+  <span data-in="transition"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> would mix: down / same / up</span><span data-in="transition"><kbd>↓</kbd>/<kbd>S</kbd> maybe · <kbd>←</kbd>/<kbd>Q</kbd> no</span><span data-in="transition"><kbd>↑</kbd>/<kbd>Z</kbd> flip A/B</span><span data-in="transition"><kbd>E</kbd> skip</span><span data-in="transition"><kbd>Backspace</kbd>/<kbd>A</kbd> undo last answer</span>
   <span><kbd>R</kbd>/<kbd>F5</kbd> refresh</span><span><kbd>?</kbd> hide keys</span>
 </footer>
 
@@ -304,6 +305,8 @@ const UNS_HEAD = ['datum', 'pad', 'source', 'queue', 'nu_genre', 'nu_niveau', 'm
 const CONS_HEAD = ['datum', 'pad', 'oud_genre', 'oud_niveau', 'oud_datum', 'genre', 'niveau'];
 // Compare: every pair answer, append only (undo = an extra 'undo' row); read by vergelijk.py in appdata.py maak
 const VERGF = '_Niet-muziek/_sorteer-tool/vergelijkingen.csv', VERG_HEAD = ['datum', 'genre', 'pad_a', 'pad_b', 'result', 'source'];
+// Transitions: playing A, would you mix B next? append only (undo = an extra 'undo' row); for a future next-track suggester
+const OVF = '_Niet-muziek/_sorteer-tool/overgangen.csv', OV_HEAD = ['datum', 'pad_a', 'pad_b', 'result', 'richting', 'source'];
 const TEST = /[?&](selftest|demo)/.test(location.search), LS = TEST ? 'dj-test-' : 'dj-';  // test runs never touch real marks/crates
 
 const $ = id => document.getElementById(id);
@@ -398,7 +401,7 @@ async function moveFile(from, toDir, name, exact) {
 
 // ---- data: _app/bibliotheek.json + _app/inbox.json (written by the sorter) ----
 let lib = null, inbox = null, libErr = '', inboxErr = '', G = {}, byId = new Map(), byPad = new Map(), loading = false;
-let answers = { mens: new Map(), uns: [], cons: [], verg: [] };  // menselijke_labels pad -> datum, unsure_antwoorden.csv, consistentie.csv, vergelijkingen.csv
+let answers = { mens: new Map(), uns: [], cons: [], verg: [], ov: [] };  // menselijke_labels pad -> datum, unsure_antwoorden.csv, consistentie.csv, vergelijkingen.csv
 let moved = new Map();  // _verplaatslog.csv: old path -> new path, to follow answers to where the file is now
 const lvName = (g, n) => G[g]?.niveaus.find(s => s[0] === String(n)) || (n ? `${n} ${ENAME[n] || ''}` : '-');
 const gName = g => g === 'DEL' ? 'DEL (delete)' : G[g]?.pad || g || '-';
@@ -435,8 +438,8 @@ async function load() {
   if (!root || loading) return;
   loading = true; $('refresh').disabled = true; $('refresh').textContent = 'Refreshing…';
   try {
-    const [lt, it, logt, mt, ut, ct, vt] = await Promise.all([LIBJ, INBJ, LOGF, MENSF, UNSF, CONSF, VERGF].map(readText));
-    answers = { mens: new Map(parseCSV(mt || '').map(r => [r.pad, r.datum])), uns: parseCSV(ut || ''), cons: parseCSV(ct || ''), verg: parseCSV(vt || '') };
+    const [lt, it, logt, mt, ut, ct, vt, ot] = await Promise.all([LIBJ, INBJ, LOGF, MENSF, UNSF, CONSF, VERGF, OVF].map(readText));
+    answers = { mens: new Map(parseCSV(mt || '').map(r => [r.pad, r.datum])), uns: parseCSV(ut || ''), cons: parseCSV(ct || ''), verg: parseCSV(vt || ''), ov: parseCSV(ot || '') };
     const parse = (txt, file) => { if (txt == null) return [null, `No ${file} in "${root.name}" yet.`]; try { return [JSON.parse(txt), '']; } catch (e) { return [null, `${file} can't be read (${e.message}). Maybe it is still being written: Refresh in a moment.`]; } };
     [lib, libErr] = parse(lt, LIBJ); [inbox, inboxErr] = parse(it, INBJ);
     G = lib?.genres || {};
@@ -566,7 +569,7 @@ let L = null, drill = null;
 function openLabeler(host, ctx) { L = ctx; drill = null; host.append($('labeler')); $('labeler').hidden = false; renderLabeler(); renderKeys(); }
 function closeLabeler() { L = null; $('labeler').hidden = true; renderKeys(); }
 // footer: only the keys that work right now (data-in = labeler / compare / none)
-function renderKeys() { const m = cs?.pair ? 'compare' : L ? 'labeler' : 'none'; for (const s of $('keys').querySelectorAll('[data-in]')) s.hidden = !s.dataset.in.split(' ').includes(m); }
+function renderKeys() { const m = cs?.pair ? 'compare' : ov?.item ? 'transition' : L ? 'labeler' : 'none'; for (const s of $('keys').querySelectorAll('[data-in]')) s.hidden = !s.dataset.in.split(' ').includes(m); }
 const topOf = c => G[c]?.pad.split('/')[0];
 function renderLabeler() {
   if (!L) return;
@@ -1205,6 +1208,111 @@ function cmpApplyView(box) {
   }
 }
 
+// ======== TRANSITIONS: playing A, would you mix B next? Rated blind; the summary compares where B came from ========
+// neighbour = one of A's 5 sound neighbours · map = near A on the map, not a neighbour · folder = A's genre at a mixable BPM · random = anything
+const OV_SRC = ['neighbour', 'map', 'folder', 'random'], OV_RES = ['mix', 'maybe', 'no'];
+const ovPool = () => lib.tracks.filter(t => !t.genre.startsWith('11'));  // sets & mixes are not tracks you mix into
+const bpmOk = (a, b) => !a.bpm || !b.bpm || [1, 2, .5].some(f => Math.abs(b.bpm * f / a.bpm - 1) <= .06);  // ±6%, or half/double time
+const ovKey = (a, b) => a + '>' + b;  // directed: A→B is not B→A
+// One B per source, all different, never A, never a pair you already rated; shuffled so the order gives nothing away.
+function ovCands(A, pool, done, rnd = Math.random, nbOf = t => (t.buren || []).map(id => byId.get(id))) {
+  const used = new Set([A]), free = t => !used.has(t) && !done.has(ovKey(A.pad, t.pad)), d = t => (t.x - A.x) ** 2 + (t.y - A.y) ** 2;
+  const nb = nbOf(A).filter(t => t && pool.includes(t)), out = [];
+  const pick = (src, list) => { const b = shuffle(list.filter(free), rnd)[0]; if (b) { used.add(b); out.push({ a: A, b, src }); } };
+  pick('neighbour', nb);
+  pick('map', pool.filter(t => free(t) && !nb.includes(t)).sort((x, y) => d(x) - d(y)).slice(0, 10));
+  pick('folder', pool.filter(t => t.genre === A.genre && bpmOk(A, t)));
+  pick('random', pool);
+  return shuffle(out, rnd);
+}
+// rows in order; an 'undo' row drops the last earlier row of that directed pair
+function ovApply(raw) {
+  const out = [];
+  for (const r of raw) {
+    if (r.result === 'undo') { const k = out.findLastIndex(x => x.pad_a === r.pad_a && x.pad_b === r.pad_b); if (k >= 0) out.splice(k, 1); }
+    else if (OV_RES.includes(r.result) || r.result === 'skip') out.push(r);
+  }
+  return out;
+}
+const ovRows = () => ovApply(answers.ov).map(r => ({ ...r, pad_a: follow(r.pad_a), pad_b: follow(r.pad_b) })).filter(r => r.pad_a && r.pad_b);
+function ovStats(rows) {
+  const s = Object.fromEntries(OV_SRC.map(k => [k, { n: 0, mix: 0, maybe: 0, no: 0 }]));
+  for (const r of rows) if (s[r.source] && OV_RES.includes(r.result)) { s[r.source].n++; s[r.source][r.result]++; }
+  return { n: rows.filter(r => OV_RES.includes(r.result)).length, s };
+}
+{ // self-check: one B per source, distinct, never A or a done pair; folder needs a mixable BPM; undo drops only that directed pair
+  const T = (i, g, bpm, x) => ({ pad: 't' + i, genre: g, bpm, x, y: 0 }), P = [T(0, '03', 130, 0), T(1, '03', 131, 1), T(2, '05', 130, 2), T(3, '03', 90, 50), T(4, '02', 124, 90)];
+  const c = ovCands(P[0], P, new Set(['t0>t2']), Math.random, () => [P[1]]), pads = c.map(x => x.b.pad);
+  const v = ovApply([{ pad_a: 't0', pad_b: 't1', result: 'mix' }, { pad_a: 't1', pad_b: 't0', result: 'no' }, { pad_a: 't0', pad_b: 't1', result: 'undo' }]);
+  console.assert(c.length === 3 && new Set(pads).size === 3 && !pads.includes('t0') && !pads.includes('t2') && c.find(x => x.src === 'neighbour').b === P[1] &&
+    !c.some(x => x.src === 'folder') && bpmOk({ bpm: 87 }, { bpm: 174 }) && !bpmOk({ bpm: 130 }, { bpm: 90 }) && v.length === 1 && v[0].pad_a === 't1', 'Transitions self-check failed');
+}
+
+// ---- Transitions session (ov): one A with its 4 candidates, then the next A ----
+let ov = null;
+const ovStart = () => { ov = { size: 40, queue: [], hist: [], item: null, side: 'A' }; renderTrainer(); };
+function ovNext() {
+  if (!ov.queue.length) {
+    const pool = ovPool(), done = new Set([...ovRows().map(r => ovKey(r.pad_a, r.pad_b)), ...ov.hist.map(p => ovKey(p.a.pad, p.b.pad))]);
+    for (let n = 0; n < 20 && !ov.queue.length; n++) ov.queue = ovCands(pool[Math.floor(Math.random() * pool.length)], pool, done);
+  }
+  return ov.queue.shift() || null;
+}
+async function ovPlay(k, keep) {  // like cmpPlay: keep = jump to the same spot after the other track's drop
+  const p = ov.item, t = k === 'A' ? p.a : p.b, o = k === 'A' ? p.b : p.a;
+  const off = keep && loadedPad === o.pad && audio.duration ? audio.currentTime - await dropAt(o) : 0;
+  ov.side = k; ovRender();
+  play(t, Math.max(0, await dropAt(t) + off)); dropAt(o);
+}
+function ovShow() {
+  closeLabeler(); $('trCards').hidden = true;
+  if (ov.item) return ovRender();
+  if (ov.hist.length >= ov.size || !(ov.item = ovNext())) return ovSummary();
+  ovPlay(ov.item.a === ov.hist.at(-1)?.a ? 'B' : 'A');  // same A as before: you know it, start on B
+}
+async function ovAnswer(result, richting = '') {
+  if (!ov?.item) return;
+  const p = ov.item, row = { datum: nowISO(), pad_a: p.a.pad, pad_b: p.b.pad, result, richting, source: p.src };
+  answers.ov.push(row); ov.hist.push(p); ov.item = null;
+  await appendCSV(OVF, OV_HEAD, [row]).catch(e => status('overgangen.csv not written: ' + e.message, true));
+  TEST || renderTrainer();
+  return row;
+}
+async function ovUndo() {  // Backspace: an 'undo' row cancels the last answer, then that pair again
+  if (!ov?.hist.length) return;
+  const p = ov.hist.pop(), row = { datum: nowISO(), pad_a: p.a.pad, pad_b: p.b.pad, result: 'undo', richting: '', source: p.src };
+  answers.ov.push(row); if (ov.item) ov.queue.unshift(ov.item); ov.item = p;
+  await appendCSV(OVF, OV_HEAD, [row]).catch(e => status('overgangen.csv not written: ' + e.message, true));
+  TEST || renderTrainer();
+}
+const ovInfo = t => `${gName(t.genre)}${t.niveau ? ' · ' + lvName(t.genre, t.niveau) : ''} · ${t.bpm || '?'} BPM`;
+function ovRender() {
+  const box = $('cmpRound'), p = ov.item; box.hidden = false; box.innerHTML = '';
+  const side = (t, k) => el('div', { className: 'cmpside' + (ov.side === k ? ' on' : '') }, el('div', { className: 'big', textContent: k === 'A' ? 'A · now playing' : 'B · next?' }),
+    el('div', { className: 'name', textContent: t.naam }), el('div', { className: 'hint', textContent: ovInfo(t) }), el('button', { textContent: '▶ ' + k, onclick: () => ovPlay(k, true) }));
+  box.append(el('div', { className: 'roundhead' }, el('button', { textContent: '← stop', onclick: () => { ov = null; renderTrainer(); } }),
+      el('b', { textContent: 'Transitions' }), el('span', { className: 'big', textContent: `${ov.hist.length + 1} / ${ov.size}` })),
+    el('div', { className: 'ask', textContent: 'You are playing A. Would you mix B next?' }),
+    el('div', { className: 'cmpgrid' }, side(p.a, 'A'), side(p.b, 'B')),
+    el('div', { className: 'filters' }, ...[['1 mix · goes down', 'mix', 'down'], ['2 mix · same level', 'mix', 'same'], ['3 mix · goes up', 'mix', 'up'],
+      ['↓ maybe', 'maybe'], ['← no', 'no'], ['E skip', 'skip']].map(([l, r, d]) => el('button', { textContent: l, onclick: () => ovAnswer(r, d) }))),
+    el('p', { className: 'hint', textContent: '1/2/3 = would mix it, and B takes the energy down / keeps it / takes it up · ↑ flips A/B at the same spot after the drop · E = skip (broken file, can\'t judge) · Backspace/A undoes the last answer' }));
+  renderKeys();
+}
+function ovTable(rows) {
+  const { s } = ovStats(rows), row = (...c) => el('tr', {}, ...c.map((x, i) => el(i ? 'td' : 'th', { textContent: x })));
+  const p = (x, n) => n ? pct(x / n) : '-';
+  return el('table', { style: 'max-width:620px' }, row('B came from', 'rated', 'would mix', 'maybe', 'no'),
+    ...OV_SRC.map(k => row(k, s[k].n, p(s[k].mix, s[k].n), p(s[k].maybe, s[k].n), p(s[k].no, s[k].n))));
+}
+function ovSummary() {
+  const box = $('cmpRound'), n = ov.hist.length; box.hidden = false; box.innerHTML = '';
+  box.append(el('div', { className: 'name', textContent: `Transitions done: ${n} answer${n === 1 ? '' : 's'}` }), ovTable(ovRows()),
+    el('p', { className: 'hint', textContent: 'All your ratings so far. Nothing moved. Saved to overgangen.csv. The suggester only helps if "neighbour" or "map" beats "folder".' }),
+    el('button', { textContent: '← back', onclick: () => { ov = null; renderTrainer(); } }));
+  renderKeys();
+}
+
 const tr = { code: null, title: null, unsure: null, cmp: null, retest: false, round: null, k: 0, res: [] };
 const trMap = makeMap($('trMap'), {
   pts: () => lib?.tracks || [], col: t => famCol(t.genre), focus: () => tr.round?.[tr.k]?.t,
@@ -1217,6 +1325,7 @@ function renderTrainer() {
   renderKeys();
   if (!ok) return;
   if (cs) return cmpShow();
+  if (ov) return ovShow();
   if (tr.round) return tr.k < tr.round.length ? trShow() : trSummary();
   if (tr.unsure) return renderUnsure();
   if (tr.cmp) return renderCompare();
@@ -1229,6 +1338,10 @@ function renderTrainer() {
     el('b', { textContent: 'Compare' }), `${st.n} comparisons · retest ${rate(st.re)} · model on random pairs ${rate(st.rnd)}`,
     el('div', { className: 'hint', textContent: 'tracks with ≥ 3 comparisons: ' + cmpCounts(rows).map(x => `${x.g} ${x.n3}/${x.total}`).join(' · ') }));
   cb.style.setProperty('--fam', 'var(--acc)'); $('trCards').append(cb);
+  const os = ovStats(ovRows()), ob = el('button', { className: 'card', onclick: ovStart }, el('b', { textContent: 'Transitions' }),
+    `${os.n} ratings · would mix: ` + OV_SRC.map(k => `${k} ${os.s[k].n ? pct(os.s[k].mix / os.s[k].n) : '-'}`).join(' · '),
+    el('div', { className: 'hint', textContent: 'playing A, would you mix B next? · 40 per round · for a next-track suggester' }));
+  ob.style.setProperty('--fam', 'var(--ok)'); $('trCards').append(ob);
   for (const c of Object.keys(G).sort(sortKey)) {
     const ts = lib.tracks.filter(t => t.genre === c), own = ts.filter(t => t.eigen).length, tw = ts.reduce((s, t) => s + (t.twijfel || 0), 0) / (ts.length || 1);
     const bar = el('div', { className: 'prog' }, el('i')); bar.firstChild.style.width = (ts.length ? own / ts.length * 100 : 0) + '%';
@@ -1479,6 +1592,9 @@ addEventListener('keydown', e => {
   if (view === 'trainer' && cs?.reveal) { e.preventDefault(); return cmpAdvance(); }  // any key skips the reveal
   const ck = view === 'trainer' && cs?.pair && { ArrowLeft: () => cmpAnswer('A'), ArrowRight: () => cmpAnswer('B'), ArrowDown: () => cmpAnswer('same'), e: () => cmpAnswer('skip'), ArrowUp: cmpFlip, Backspace: cmpUndo }[k];
   if (ck) { e.preventDefault(); return ck(); }
+  const ok = view === 'trainer' && ov?.item && { 1: () => ovAnswer('mix', 'down'), 2: () => ovAnswer('mix', 'same'), 3: () => ovAnswer('mix', 'up'),
+    ArrowDown: () => ovAnswer('maybe'), ArrowLeft: () => ovAnswer('no'), e: () => ovAnswer('skip'), ArrowUp: () => ovPlay(ov.side === 'A' ? 'B' : 'A', true), Backspace: ovUndo }[k];
+  if (ok) { e.preventDefault(); return ok(); }
   const act = {
     r: load, '?': () => localStorage[LS + 'keys'] = $('keys').hidden = !$('keys').hidden,
     ' ': () => audio.src && (audio.paused ? audio.play() : audio.pause()),

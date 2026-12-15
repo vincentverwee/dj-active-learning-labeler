@@ -89,7 +89,12 @@ def naam_voorstel(pad, artiest, titel):
     'Artiest - Titel' als die er zijn; anders clean() uit sorteer.py. Daarna key/BPM-resten weg."""
     base = os.path.basename(pad); stem, ext = os.path.splitext(base)
     scene = (' - ' not in stem) or bool(re.match(r'^\s*\d', stem)) or bool(re.search(r'\b\d{1,2}[AB]\b', stem))
-    if scene and artiest.strip() and titel.strip():
+    t = re.sub(r'^\d{1,3}\s*[-.]\s+', '', titel.strip())
+    if ' - ' in t and ((scene and t != titel.strip()) or artiest.strip().lower() in ('various artists', 'va')):
+        # compilation tags: artist = album/VA, title = '07 - Artist - Title'; the file name says which part is the artist
+        x, y = t.split(' - ', 1)
+        n = f'{y} - {x}' if os.path.splitext(S.clean(base))[0].lower().startswith(y.lower() + ' - ') else t
+    elif scene and artiest.strip() and titel.strip():
         n = f'{artiest.strip()} - {titel.strip()}'
     else:
         n = os.path.splitext(S.clean(base, artiest))[0]
@@ -106,6 +111,10 @@ def naam_voorstel(pad, artiest, titel):
     return n + ext
 
 assert naam_voorstel('00 Inbox/22. X.mp3', 'De-Phazz & Robert Miles', 'Roses / Children (Dream Version)') == 'De-Phazz & Robert Miles - Roses + Children (Dream Version).mp3'
+assert naam_voorstel('00 Inbox/05 - Krust - Warhead.mp3', 'DnB Arena Classics', '05 - Krust - Warhead') == 'Krust - Warhead.mp3'
+assert naam_voorstel('00 Inbox/09. Peshay - Miles From Home.mp3', 'Various Artists', 'Miles From Home - Peshay') == 'Peshay - Miles From Home.mp3'
+assert naam_voorstel('00 Inbox/Track 04 - Various Artists - PFM - One & Only.mp3', 'Various Artists', 'PFM - One & Only') == 'PFM - One & Only.mp3'
+assert naam_voorstel('00 Inbox/22. Blame - Music Takes You - Original Mix.mp3', 'Blame', 'Music Takes You - Original Mix') == 'Blame - Music Takes You - Original Mix.mp3'
 assert naam_voorstel('00 Inbox/Song (Mix) - Kerri Chandler.mp3', 'Kerri Chandler', 'Song') == 'Kerri Chandler - Song (Mix).mp3'
 def _top(d, n):
     return [[str(k)[:n], round(float(d[k]), 3)] for k in sorted(d, key=d.get, reverse=True)] if d else []

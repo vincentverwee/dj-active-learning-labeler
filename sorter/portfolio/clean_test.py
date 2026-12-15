@@ -9,6 +9,8 @@ CLEAN = [  # (file name, tag artist) -> clean name
     (('01-artist_name-track_title-grp.mp3', ''), 'Artist Name - Track Title.mp3'),   # scene name
     (('Artist - Title - 320 kbps.mp3', ''), 'Artist - Title.mp3'),                     # YouTube rip
     (('[01] Artist - Title.mp3', ''), 'Artist - Title.mp3'),
+    (('[9] - 09 - Artist - Title  [METH009CD].mp3', ''), 'Artist - Title.mp3'),
+    (('Artist - 01 - Title.mp3', ''), 'Artist - Title.mp3'),
     (('1-05 Artist - Title.mp3', ''), 'Artist - Title.mp3'),
     (('05 - Artist - Title.mp3', ''), 'Artist - Title.mp3'),
     (('Artist -03- Title.mp3', ''), 'Artist - Title.mp3'),
